@@ -4,3 +4,4 @@ scipy
 numba
 openpyxl
 matplotlib
+plotly

@@ -71,12 +71,14 @@ class KontrolerFuzzyRyzyko2v2Strojony(KontrolerRyzykaBazowy):
             jest_deszcz = precip > 0.2
             blad_T = target_temperature - hrt_temp
             ryzyko = wylicz_poziom_ryzyka(row_data)
+            trend = self._wyznacz_trend(hrt_temp)
             wynik = wnioskowanie_fl2v2_parametryzowane(
                 blad_T, hrt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp,
+                trend_wynik=trend,
                 prog_chlodno=self.prog_chlodno, prog_mrozno=self.prog_mrozno, prog_goraco=self.prog_goraco,
                 ryzyko_wspolczynnik=self.ryzyko_wspolczynnik, ryzyko_prog_bonus=self.ryzyko_prog_bonus,
                 ryzyko_prog_moc=self.ryzyko_prog_moc, moc_low=self.moc_low, moc_med=self.moc_med)
-            power_percent = binaryzuj(wynik)
+            power_percent = self._binaryzuj_z_pamiecia(wynik)
             self._dodaj_flopy(50)  # Silnik FL2v2 parametryzowany (7 reguł + podstawienie progów).
 
         self._krok_modelu(power_percent)

@@ -8,7 +8,7 @@
 # oryginałem.
 
 from histereza_let1 import wylicz_poziom_ryzyka
-from silniki_fuzzy import wnioskowanie_fl2v2, binaryzuj
+from silniki_fuzzy import wnioskowanie_fl2v2, binaryzuj, wyznacz_trend_z_pamiacia
 
 
 class KontrolerFuzzy2v2:
@@ -17,9 +17,13 @@ class KontrolerFuzzy2v2:
         self.T_ZADANA = t_zadana
         self.max_switches_per_day = max_switches_per_day
         self._flops_licznik = 0  # Licznik RZECZYWISTYCH FLOPs - patrz rdzen_kontrolera.KontrolerBazowy._dodaj_flopy.
+        self._crt_temp = 0.0
+        self._trend_poprzednia_temperatura = None
+        self._trend_stan = 0.0
+        self._ostatnia_moc = 0.0
 
     def compute_control(self, row_data):
-        hrt = float(row_data['CRT_temp_niegrzana'])  # ZMIANA: jedyny wyznacznik, wszędzie zamiast HRT
+        hrt = float(row_data['HRT_temp_grzana'])  # ZMIANA: jedyny wyznacznik, wszędzie zamiast HRT
         precip = float(row_data['PRECIP_opad'])
         snow = float(row_data['SNOW_snieg'])
         at_temp = float(row_data['AT_temp_powietrza'])
@@ -33,9 +37,20 @@ class KontrolerFuzzy2v2:
         # tutaj, mimo że ten algorytm ma cel STAŁY (T_ZADANA) i nie dziedziczy
         # po żadnej klasie funkcji ryzyka.
         ryzyko = wylicz_poziom_ryzyka(row_data)
-        wynik = wnioskowanie_fl2v2(blad_T, hrt, ryzyko, jest_snieg, jest_deszcz, at_temp)
+        trend = wyznacz_trend_z_pamiacia(
+            hrt,
+            self._trend_poprzednia_temperatura,
+            self._trend_stan,
+        )
+        self._trend_poprzednia_temperatura = hrt
+        self._trend_stan = trend
+        wynik = wnioskowanie_fl2v2(
+            self._crt_temp, blad_T, hrt, ryzyko, jest_snieg, jest_deszcz, at_temp,
+            trend_wynik=trend,
+        )
         self._flops_licznik += 48  # Silnik FL2v2 (4 funkcje przynależności + 7 reguł Sugeno).
         # Diagnostyka (do IAE/ISE/ITAE) - cel STAŁY (T_ZADANA), silnik dąży do niego
         # cały czas, więc need_heat=True zawsze (patrz fuzzy_logic_1.py).
         diagnostics = {'target_temperature': self.T_ZADANA, 'need_heat': True}
-        return binaryzuj(wynik), diagnostics
+        self._ostatnia_moc = binaryzuj(wynik, self._ostatnia_moc)
+        return self._ostatnia_moc, diagnostics

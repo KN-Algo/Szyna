@@ -25,10 +25,11 @@ class KontrolerFuzzyRyzyko2v2Opad(KontrolerRyzykaOpadBazowy):
         if self._autotest_startowy(row_data):
             return self._ostatnia_moc_autotestu, {'faza': 'autotest', 'autotest_wynik': self.autotest_result}
 
-        hrt_temp = float(row_data['CRT_temp_niegrzana'])
+        hrt_temp = float(row_data['HRT_temp_grzana'])
         precip = float(row_data['PRECIP_opad'])
         snow = float(row_data['SNOW_snieg'])
         at_temp = float(row_data['AT_temp_powietrza'])
+        crt_temp = float(row_data['CRT_temp_niegrzana'])
         target_temperature, need_heat, reason, forecast_min_c, warmup_soon = \
             self._evaluate_risk_setpoint_z_opadem(row_data)
 
@@ -39,8 +40,12 @@ class KontrolerFuzzyRyzyko2v2Opad(KontrolerRyzykaOpadBazowy):
             jest_deszcz = precip > 0.2
             blad_T = target_temperature - hrt_temp
             ryzyko = wylicz_poziom_ryzyka(row_data)
-            wynik = wnioskowanie_fl2v2(blad_T, hrt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp)
-            power_percent = binaryzuj(wynik)
+            trend = self._wyznacz_trend(hrt_temp)
+            wynik = wnioskowanie_fl2v2(
+                crt_temp, blad_T, hrt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp,
+                trend_wynik=trend,
+            )
+            power_percent = self._binaryzuj_z_pamiecia(wynik)
             self._dodaj_flopy(48)  # Silnik FL2v2 (7 reguł).
 
         self._krok_modelu(power_percent)

@@ -68,8 +68,12 @@ class KontrolerFuzzyRyzyko2v2CrtPelny(KontrolerRyzykaBazowy):
             # parametru prog_goraco, więc próg "za ciepło" WEWNĄTRZ silnika
             # zostaje na sztywno 3.0 (niezależnie od PROG_GORACO_SILNIK,
             # zdefiniowanego wyżej ale już tu nieużywanego).
-            wynik = wnioskowanie_fl2v2(blad_T, crt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp)
-            power_percent = binaryzuj(wynik)
+            trend = self._wyznacz_trend(hrt_temp)
+            wynik = wnioskowanie_fl2v2(
+                crt_temp, blad_T, hrt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp,
+                trend_wynik=trend,
+            )
+            power_percent = self._binaryzuj_z_pamiecia(wynik)
             self._dodaj_flopy(48)  # Silnik FL2v2 (7 reguł).
 
         self._krok_modelu(power_percent)

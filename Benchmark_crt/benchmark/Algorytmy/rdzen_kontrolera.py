@@ -35,7 +35,7 @@ MEASUREMENT_VARIANCE = 0.25   # Szum pomiaru: jak bardzo odczyt może być niedo
 STEP_MINUTES = 15             # Czas trwania pojedynczego kroku prognozy (w minutach).
 STEP_SECONDS = STEP_MINUTES * 60  # Szerokość okna resamplingu [s], do szybkiej ścieżki numba.
 NANOS_PER_BIN = STEP_SECONDS * 1_000_000_000  # Szerokość binu w nanosekundach (Timestamp.value).
-HORIZON_STEPS = 8             # Liczba próbek w horyzoncie prognozy (8 próbek * 15 min = 2 godziny).
+HORIZON_STEPS = 8             # Domyślna liczba próbek w horyzoncie prognozy.
 MAX_ROLLING_HISTORY = 36      # Maksymalna liczba punktów historii brana pod uwagę przez model.
 
 TEMP_FORECAST_REFRESH_S = 300            # Odśwież prognozę Kalmana nie częściej niż raz na tyle sekund (5 min - obiekt ma stałe czasowe rzędu 20-40 min, więc częstsze odświeżanie nic nie daje, a przy wywoływaniu co sekundę koszt O(historia) na krok byłby zabójczy).
@@ -184,7 +184,13 @@ class KontrolerBazowy:
     funkcja_ryzyka_wspolne.KontrolerRyzykaBazowy) obie wersje funkcji ryzyka.
     """
 
-    def __init__(self):
+    def __init__(self, horizon_steps=HORIZON_STEPS):
+        if not isinstance(horizon_steps, int) or isinstance(horizon_steps, bool):
+            raise TypeError("horizon_steps musi być dodatnią liczbą całkowitą.")
+        if horizon_steps < 1:
+            raise ValueError("horizon_steps musi być dodatnią liczbą całkowitą.")
+
+        self._horizon_steps = horizon_steps
         self.row_data = RowData()
 
         # --- KROK STEROWANIA [s] - co ile sekund symulacja FAKTYCZNIE woła
@@ -198,6 +204,12 @@ class KontrolerBazowy:
         # dt=1s niezależnie od realnego kroku symulacji i rozjeżdżałby się z
         # upływem czasu przy dt != 1.0. ---
         self._dt_sterowania = 1.0
+
+        # Pamięć trendu dla reguł rozmytych: 0% przy wzroście temperatury,
+        # 100% przy spadku, a przy zmianie mniejszej od tolerancji poprzedni wynik.
+        self._trend_poprzednia_temperatura = None
+        self._trend_stan = 0.0
+        self._ostatnia_moc = 0.0
 
         # --- LICZNIK OPERACJI ZMIENNOPRZECINKOWYCH (FLOPs) - patrz _dodaj_flopy.
         # W odróżnieniu od 'flops_na_krok' w rejestr_algorytmow.py (szacunek
@@ -288,6 +300,25 @@ class KontrolerBazowy:
         # WŁASNEGO, samodzielnie liczonego bilansu masy śniegu kontrolera, NIE
         # prawdziwej grubości z modelu fizycznego symulacji. ---
         self._snieg_estymowany_mm = 0.0
+
+    def _wyznacz_trend(self, temperatura):
+        """Zwraca i zapamiętuje liczbowy trend temperatury."""
+        from silniki_fuzzy import wyznacz_trend_z_pamiacia
+
+        self._trend_stan = wyznacz_trend_z_pamiacia(
+            temperatura,
+            self._trend_poprzednia_temperatura,
+            self._trend_stan,
+        )
+        self._trend_poprzednia_temperatura = temperatura
+        return self._trend_stan
+
+    def _binaryzuj_z_pamiecia(self, wynik):
+        """Binaryzuje wynik, zachowując poprzedni stan grzania."""
+        from silniki_fuzzy import binaryzuj
+
+        self._ostatnia_moc = binaryzuj(wynik, self._ostatnia_moc)
+        return self._ostatnia_moc
 
     def _dodaj_flopy(self, n):
         """Dopisuje `n` do licznika RZECZYWIŚCIE wykonanych FLOPs (patrz __init__)."""
@@ -403,7 +434,8 @@ class KontrolerBazowy:
         """
         Ogólna prognoza Kalmana (poziom + trend) dla wybranego atrybutu historii
         zapisanej w self.sensor_history (np. 'at_temp' albo 'crt_temp'). Zwraca
-        tablicę 8 wartości co 15 minut (2h horyzontu), tak jak temperature_prediction.
+        tablicę `self._horizon_steps` wartości co 15 minut, tak jak
+        temperature_prediction.
 
         Cache: przy wywoływaniu co sekundę (np. z risk_function) nie ma sensu przeliczać
         prognozy częściej niż raz na TEMP_FORECAST_REFRESH_S - w tym oknie i tak nie
@@ -422,7 +454,7 @@ class KontrolerBazowy:
         stałym kroku (900 s) to dokładnie to samo co pandas
         `.interpolate(method='time')`.
         """
-        array = [0, 0, 0, 0, 0, 0, 0, 0]
+        array = [0] * self._horizon_steps
         cache_value_attr = f'_forecast_cache_{cache_key}'
         cache_time_attr = f'_forecast_cache_time_{cache_key}'
 
@@ -458,10 +490,10 @@ class KontrolerBazowy:
 
         resampled = full_means[-MAX_ROLLING_HISTORY:]  # Ograniczamy pamięć modelu tak jak w oryginale.
 
-        forecasts = self._kalman_forecast_series(resampled, HORIZON_STEPS)
-        if len(forecasts) < HORIZON_STEPS:  # Zabezpieczenie na wypadek zbyt krótkiej historii.
+        forecasts = self._kalman_forecast_series(resampled, self._horizon_steps)
+        if len(forecasts) < self._horizon_steps:  # Zabezpieczenie na wypadek zbyt krótkiej historii.
             padding_value = forecasts[-1] if forecasts else 0.0
-            forecasts = forecasts + [padding_value] * (HORIZON_STEPS - len(forecasts))
+            forecasts = forecasts + [padding_value] * (self._horizon_steps - len(forecasts))
 
         setattr(self, cache_value_attr, forecasts)
         setattr(self, cache_time_attr, latest_timestamp)
@@ -469,8 +501,8 @@ class KontrolerBazowy:
 
     def temperature_prediction(self):
         """
-        Metoda zwraca tablicę z 8 wartościami predykcji temperatury POWIETRZA (°C)
-        informującą o temperaturze w najbliższych 2 godzinach (krok 15 minutowy).
+        Metoda zwraca tablicę z `horizon_steps` wartościami predykcji temperatury
+        POWIETRZA (°C), w krokach 15-minutowych.
         Prognoza jest wyliczana filtrem Kalmana (poziom + trend) na podstawie
         historii odczytów AT_temp_powietrza zapisanej w self.sensor_history.
         """
@@ -594,7 +626,7 @@ class KontrolerBazowy:
             P = (np.eye(n) - K @ C) @ P
         self._dodaj_flopy(len(at_historia) * (2 * n * n + 6 * n + 2))  # predykcja+korekta Kalmana na krok historii
 
-        at_prognoza = self.temperature_prediction()  # 8 wartości, Kalman (poziom+trend) AT
+        at_prognoza = self.temperature_prediction()  # Horyzont ustawiony w kontrolerze.
         wyniki = []
         for at_val in at_prognoza:
             y = float((C @ x + D * at_val)[0, 0])

@@ -55,8 +55,12 @@ class KontrolerFuzzyRyzyko2v2OpadCrtPelny(KontrolerRyzykaOpadBazowy):
             # UWAGA (2026-09-27): silniki_fuzzy.py przywrócony 1:1 do oryginału -
             # engine nie przyjmuje już prog_goraco, próg "za ciepło" WEWNĄTRZ
             # silnika zostaje na sztywno 3.0 (PROG_GORACO_SILNIK wyżej nieużywany).
-            wynik = wnioskowanie_fl2v2(blad_T, crt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp)
-            power_percent = binaryzuj(wynik)
+            trend = self._wyznacz_trend(hrt_temp)
+            wynik = wnioskowanie_fl2v2(
+                crt_temp, blad_T, hrt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp,
+                trend_wynik=trend,
+            )
+            power_percent = self._binaryzuj_z_pamiecia(wynik)
             self._dodaj_flopy(48)  # Silnik FL2v2 (7 reguł).
 
         self._krok_modelu(power_percent)
