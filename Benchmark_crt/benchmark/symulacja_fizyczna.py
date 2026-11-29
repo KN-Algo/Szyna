@@ -61,6 +61,28 @@
 #      porównywalne); kontroler NIE widzi słońca (urządzenie go nie mierzy) - odczuwa je
 #      tylko przez zmierzone CRT/HRT. Dane z jednej wiosny (bez zimy), słońce z reanalizy.
 #
+#   6) SPRZĘŻENIE ŚNIEG -> SZYNA (2026-11-29, zadanie "śnieg jako niemierzone
+#      zakłócenie", patrz RAPORT_snieg_zaklocenie.md): do tej pory model
+#      śniegu (SnowClim, Model_sniegu_SnowClim/) miał sprzężenie WYŁĄCZNIE
+#      jednokierunkowe - szyna topi śnieg, ale śnieg nigdy nie chłodzi szyny z
+#      powrotem. Domyślnie WYŁĄCZONE (SPRZEZENIE_SNIEGU_WLACZONE=False,
+#      env SZYNA_SPRZEZENIE_SNIEGU) - wymóg wstecznej zgodności, zweryfikowany
+#      testem regresyjnym (testy/jednostkowe/test_sprzezenie_sniegu.py). Gdy
+#      włączone: ciepło faktycznie pobrane z szyny przez śnieg/lód w kroku k
+#      (zwracane teraz przez SnowClimPhysicalModel.update jako 3. wartość,
+#      cieplo_odebrane_kj_m2) trafia na tor mocy grzania HRT (NIE CRT - patrz
+#      decyzja w raporcie) w kroku k+1 jako ujemne zakłócenie - 1 krok
+#      opóźnienia jest celowy, unika pętli algebraicznej. Przeliczenie
+#      [kJ/m²] -> [W] przez SNIEG_POWIERZCHNIA_KONTAKTU_M2 (założenie
+#      geometryczne, 0,8 m²) i z powrotem na ułamek mocy przez
+#      SNIEG_MOC_ODNIESIENIA_W (7712 W - moc PRZY KTÓREJ zidentyfikowano K_H,
+#      nie MOC_ZAMIANOWA_GRZALKI_KW=14 kW używane do rozliczenia energii -
+#      patrz rozbieżność opisana w raporcie). Przy okazji naprawiony drobny
+#      błąd podwójnego liczenia ciepła w SnowClim (kanał gołoledzi i kanał
+#      śniegu mogły niezależnie zabierać to samo ciepło szyny, gdy śnieg spadł
+#      na już istniejący lód) - TA poprawka też jest pod tą samą flagą, z tego
+#      samego powodu wstecznej zgodności.
+#
 # Reszta (model śniegu SnowClim, kara bezpieczeństwa, IAE/ISE/ITAE,
 # bezpiecznik parytetu, zapis wyników) jest, na razie, IDENTYCZNA jak w
 # oryginale.
@@ -96,6 +118,38 @@ from funkcja_ryzyka_wspolne import (  # noqa: E402
 
 SUWALKI_LATITUDE_DEG = 54.1
 MOC_ZAMIANOWA_GRZALKI_KW = 14.0
+
+# BENCHMARK_CRT (2026-11-29, zadanie "śnieg jako zakłócenie" - patrz
+# RAPORT_snieg_zaklocenie.md): dotąd model śniegu (SnowClim) miał sprzężenie
+# WYŁĄCZNIE jednokierunkowe - szyna topiła śnieg, ale śnieg nigdy nie chłodził
+# szyny z powrotem. Ta flaga domyka pętlę: ciepło faktycznie pobrane przez
+# śnieg/lód (patrz snowclim_physical_model._snowclim_update_core,
+# cieplo_odebrane_kj_m2) trafia z powrotem na tor mocy grzania jako ujemne
+# zakłócenie, z opóźnieniem JEDNEGO kroku (patrz komentarz przy u_h_eff w
+# uruchom_kontroler - unika pętli algebraicznej HRT↔śnieg w tym samym kroku).
+# Domyślnie WYŁĄCZONA - wymóg wstecznej zgodności z briefu, zweryfikowany
+# testem regresyjnym (testy/jednostkowe/test_sprzezenie_sniegu.py).
+SPRZEZENIE_SNIEGU_WLACZONE = os.environ.get('SZYNA_SPRZEZENIE_SNIEGU', '0').strip().lower() not in ('0', '', 'false')
+
+# Powierzchnia kontaktu szyna<->śnieg/lód [m²] - ustalona z użytkownikiem jako
+# 4 m długości strefy grzanej x 0,2 m szerokości szczeliny (ZAŁOŻENIE, nie
+# pomiar geometrii ZNOR3 - do podmiany, jeśli firma poda realną wartość).
+# Używana WYŁĄCZNIE do przeliczenia gęstości energii [kJ/m²] z modelu śniegu
+# na całkowitą moc [W] zgodną ze skalą transmitancji grzania - NIE wpływa na
+# grubość śniegu samą w sobie (ta jest liczona jako głębokość [mm], niezależna
+# od powierzchni - patrz RAPORT_snieg_zaklocenie.md, sekcja 1.5/6).
+SNIEG_POWIERZCHNIA_KONTAKTU_M2 = float(os.environ.get('SZYNA_SNIEG_A_KONTAKTU_M2', '0.8'))
+
+# Moc, przy której ZIDENTYFIKOWANO K_H (okna testu skokowego, PWRL1+PWRL2
+# zmierzone ~7712 W) - NIE MOC_ZAMIANOWA_GRZALKI_KW=14000 W (ta służy tylko do
+# rozliczenia zużytej energii w kWh, co jest OSOBNĄ, nierozwiązaną rozbieżnością
+# - patrz RAPORT_snieg_zaklocenie.md, sekcja "Nierozstrzygnięte"). u=1 w
+# transmitancji grzania odpowiada FIZYCZNIE tej mocy, więc zakłócenie w Watach
+# przelicza się na ułamek u przez NIĄ, inaczej d/u nie zgadzałoby się z tym,
+# jak K_H w ogóle powstało. Ta sama liczba co model_stanowy_szyny.MOC_ODNIESIENIA_W
+# (nie importowana stamtąd - ten moduł importuje symulacja_fizyczna, import
+# zwrotny byłby cykliczny; zgodność obu stałych pilnowana testem).
+SNIEG_MOC_ODNIESIENIA_W = 7712.0
 
 # BENCHMARK_CRT (2026-09-27): realne urządzenie ma zabezpieczenie termiczne HRT
 # załączające się przy 45°C - monitorowane (NIE egzekwowane jako clamp mocy)
@@ -373,6 +427,12 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
     Uruchamia pełną symulację (transmitancja grzania + SnowClimPhysicalModel)
     sterowaną przez podany kontroler, krok po kroku (1 s).
 
+    Sprzężenie śnieg -> HRT (SPRZEZENIE_SNIEGU_WLACZONE, domyślnie wyłączone):
+    patrz RAPORT_snieg_zaklocenie.md. Model śniegu dotąd był jednokierunkowy
+    (szyna grzeje/topi śnieg, śnieg nigdy nie chłodzi szyny z powrotem) - przy
+    włączonej fladze ciepło pobrane przez śnieg/lód w kroku k trafia na tor
+    mocy grzania HRT (NIE CRT) w kroku k+1.
+
     fault_injector: opcjonalny callable(row: dict, index: int) -> dict, wołany
     TUŻ PRZED przekazaniem odczytu do kontrolera (patrz test_awarie_czujnikow.py) -
     pozwala symulować AWARIĘ CZUJNIKA (bias, szum, rozłączenie) w tym, co widzi
@@ -417,7 +477,8 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
     zabezp_zatrzasniete = False
     czas_zabezp_termicznego_s = 0.0
     kroki_zabezp_termicznego = 0
-    ice_model = SnowClimPhysicalModel(latitude_deg=SUWALKI_LATITUDE_DEG)
+    ice_model = SnowClimPhysicalModel(latitude_deg=SUWALKI_LATITUDE_DEG,
+                                       napraw_podwojne_cieplo=SPRZEZENIE_SNIEGU_WLACZONE)
 
     # Informujemy kontroler o RZECZYWISTYM kroku, w jakim będzie odpytywany -
     # patrz rdzen_kontrolera.KontrolerBazowy._dt_sterowania (potrzebne do
@@ -448,6 +509,12 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
     x_ch = np.zeros((A_chd.shape[0], 1))  # BENCHMARK_CRT (2026-09-28): stan kanału moc -> ΔCRT.
     current_hrt = 0.7
     crt_heating_comp = 0.0  # wkład grzania w CRT z POPRZEDNIEGO kroku - czytany przez czujnik CRT kontrolera (patrz row niżej).
+    # BENCHMARK_CRT (zadanie "śnieg jako zakłócenie"): ciepło odebrane szynie
+    # przez śnieg/lód w POPRZEDNIM kroku [W], zawsze <= 0 (ujemne = chłodzenie).
+    # 0.0 na starcie (brak historii) i zawsze 0.0, gdy SPRZEZENIE_SNIEGU_WLACZONE
+    # jest False - patrz u_h_eff niżej.
+    d_prev_w = 0.0
+    energia_zabrana_sniegowi_kwh_suma = 0.0  # diagnostyka - patrz stats niżej
     # Składowe słoneczne (punkt 5 nagłówka) nie zależą od mocy ani od kontrolera - liczone z góry dla całej serii.
     if 'slonce_wejscie' in df_1s.columns:
         slonce_h_all, slonce_c_all = wylicz_skladowe_slonca(df_1s['slonce_wejscie'].to_numpy(), dt)
@@ -621,8 +688,22 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
         else:
             u_delayed = 0.0
 
-        x_h = A_hd @ x_h + B_hd * u_delayed
-        hrt_heating_comp = float((C_hd @ x_h + D_hd * u_delayed)[0, 0])
+        # BENCHMARK_CRT (zadanie "śnieg jako zakłócenie"): d_prev_w (ciepło
+        # odebrane szynie przez śnieg/lód w POPRZEDNIM kroku) dokładane TYLKO
+        # na kanał grzania HRT (nie CRT - ustalone z użytkownikiem, patrz
+        # RAPORT_snieg_zaklocenie.md decyzja 7). Jeden krok opóźnienia jest
+        # CELOWY: g_rail w modelu śniegu zależy od current_hrt TEGO kroku, a
+        # current_hrt zależy od mocy grzania TEGO kroku - podanie zakłócenia
+        # z TEGO SAMEGO kroku stworzyłoby pętlę algebraiczną. Gdy flaga
+        # wyłączona (domyślnie), u_h_eff == u_delayed bez żadnej dodatkowej
+        # operacji zmiennoprzecinkowej - wynik bit-identyczny ze starym kodem.
+        if SPRZEZENIE_SNIEGU_WLACZONE:
+            u_h_eff = u_delayed + d_prev_w / SNIEG_MOC_ODNIESIENIA_W
+        else:
+            u_h_eff = u_delayed
+
+        x_h = A_hd @ x_h + B_hd * u_h_eff
+        hrt_heating_comp = float((C_hd @ x_h + D_hd * u_h_eff)[0, 0])
 
         # BENCHMARK_CRT (2026-09-28, POPRAWKA): CRT dostaje teraz też słaby i
         # wolny wkład z grzania (crt_heating_comp, patrz TF_CRT_HEATING w
@@ -656,10 +737,18 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
             need_heat_poprzednio = False
             episode_time_s = 0.0
 
-        snow_mm, ice_mm = ice_model.update(
+        snow_mm, ice_mm, cieplo_odebrane_kj_m2 = ice_model.update(
             ts, at_temp, dew_point, wind_array[index], 1009.0,
             precip_1s * dt, solar_array[index], current_hrt, dt=dt,
         )
+        # BENCHMARK_CRT (zadanie "śnieg jako zakłócenie"): zamiana gęstości
+        # energii [kJ/m²] odebranej TERAZ (zależnej od current_hrt TEGO kroku)
+        # na moc [W] - trafia na kanał grzania w NASTĘPNYM kroku (patrz
+        # u_h_eff wyżej). Diagnostyka (energia_zabrana_sniegowi_kwh_suma)
+        # liczona ZAWSZE (niezależnie od flagi) - to surowa wielkość fizyczna
+        # modelu śniegu, nie zależy od tego, czy ją komukolwiek oddajemy.
+        d_prev_w = -(cieplo_odebrane_kj_m2 * SNIEG_POWIERZCHNIA_KONTAKTU_M2 * 1000.0 / dt)
+        energia_zabrana_sniegowi_kwh_suma += cieplo_odebrane_kj_m2 * SNIEG_POWIERZCHNIA_KONTAKTU_M2 / 3600.0
 
         if prev_power is not None and (power_percent > 0) != (prev_power > 0):
             switches += 1
@@ -773,6 +862,14 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
     stats = {
         'name': name,
         'energia_kwh': df_hist['Energia_kWh_1s'].sum(),
+        # BENCHMARK_CRT (zadanie "śnieg jako zakłócenie"): ile energii model
+        # śniegu fizycznie pobrał z szyny w tym przebiegu - liczone ZAWSZE
+        # (niezależnie od SPRZEZENIE_SNIEGU_WLACZONE), bo to właściwość
+        # samego modelu śniegu, nie tego, czy ją komukolwiek oddajemy z
+        # powrotem. Przy fladze wyłączonej ta energia NIE jest odjęta od HRT
+        # (stare, jednokierunkowe zachowanie) - kolumna czysto diagnostyczna.
+        'energia_zabrana_sniegowi_kwh': energia_zabrana_sniegowi_kwh_suma,
+        'sprzezenie_sniegu_aktywne': int(SPRZEZENIE_SNIEGU_WLACZONE),
         'przelaczenia': switches,
         'dni': total_steps * dt / 86400.0,
         'srednia_moc_pct': df_hist['Moc_procent'].mean(),

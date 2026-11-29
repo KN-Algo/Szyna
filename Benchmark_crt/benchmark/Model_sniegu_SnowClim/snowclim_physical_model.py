@@ -86,6 +86,22 @@ VON_KARMAN = 0.41
 SB_CONST = 5.67e-11     # stała Stefana-Boltzmanna [kJ/m2/K4/s] (jak w calcLongwave.py)
 K_2_C = 273.15
 
+# BENCHMARK_CRT (zadanie "śnieg jako zakłócenie", znalezisko podczas pisania
+# testów): regresja Jenningsa (psnow, niżej) NIGDY nie daje dokładnie zera -
+# nawet w +12°C to ~1e-6. Każdy, choćby śladowy opad tworzy mikroskopijną
+# warstewkę (swe_m > 0 ale rzędu 1e-9 m), która włącza `exist_snow=True` NA
+# STAŁE, a wraz z nią g_rail (przewodzenie od szyny) - strumień zależy
+# WYŁĄCZNIE od warunku logicznego "czy jest śnieg", nie od jego ILOŚCI, więc
+# mikroskopijny pył grzeje się tym samym strumieniem co gruba pokrywa.
+# Potwierdzone smoke testem: ~1,5-2 kWh/5 dni odebrane szynie w oknie, gdzie
+# raportowane maks. śnieg to 0,0 mm. Próg niżej (0,1 mm w.e.) odcina g_rail
+# dla takiego "pyłu śnieżnego" - TYLKO gdy napraw_podwojne_cieplo jest
+# włączone (ta sama flaga co reszta poprawek tego zadania - decyzja
+# użytkownika: naprawiać WSZYSTKO bundled pod jedną flagą zgodności
+# wstecznej). Reszta fizyki śniegu (SW/LW/turbulentne/albedo/kompakcja)
+# NIE jest tym progiem dotknięta - to świadomie wąski, celowany fix.
+PROG_SWE_MIN_M = 0.0001  # 0,1 mm wody w.e.
+
 # --- Indeksy w tablicy stanu (mutowalne z kroku na krok) ---
 S_SWE_M = 0             # snow water equivalent [m wody]
 S_SNOW_DEPTH_M = 1      # grubość pokrywy [m]
@@ -114,7 +130,13 @@ P_LW_MAX_FRACTION = 9
 P_SNOW_DENS_DEFAULT = 10
 P_LATITUDE_RAD = 11
 P_H_RAIL_CONTACT = 12
-PARAMS_SIZE = 13
+# BENCHMARK_CRT (zadanie "śnieg jako zakłócenie"): 1.0 = napraw podwójne
+# liczenie ciepła, gdy śnieg i lód współistnieją (patrz bramkowanie kanału
+# lodu niżej); 0.0 (domyślne) = stare zachowanie, bit-identyczne z kodem
+# sprzed tej zmiany - WYMAGANE przez test regresyjny, patrz
+# RAPORT_snieg_zaklocenie.md.
+P_NAPRAW_PODWOJNE_CIEPLO = 13
+PARAMS_SIZE = 14
 
 
 @njit(cache=True)
@@ -126,7 +148,16 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
     parametrów) - identyczna logika i kolejność operacji co w oryginalnej
     implementacji obiektowej, tylko rozpisana na skalary + tablicę stanu,
     żeby numba mogła to skompilować w trybie nopython. Mutuje `state` w
-    miejscu i zwraca (grubosc_sniegu_mm, grubosc_lodu_mm).
+    miejscu i zwraca (grubosc_sniegu_mm, grubosc_lodu_mm, cieplo_odebrane_kj_m2).
+
+    cieplo_odebrane_kj_m2 (BENCHMARK_CRT, zadanie "śnieg jako zakłócenie",
+    patrz RAPORT_snieg_zaklocenie.md): energia FAKTYCZNIE pobrana z szyny w
+    TYM kroku przez topniejący śnieg/lód [kJ/m²], zawsze >= 0. Do tej pory ten
+    strumień (g_rail/topnienie lodu) był liczony i zabierany śniegowi/lodowi
+    jako zysk, ale NIGDZIE nie był odejmowany od szyny - sprzężenie było
+    jednokierunkowe (szyna → śnieg, nigdy śnieg → szyna). Zwrócenie tej
+    wartości pozwala wywołującemu (symulacja_fizyczna.uruchom_kontroler)
+    dociągnąć ją z powrotem na tor mocy grzania jako ujemne zakłócenie.
     """
     swe_m = state[S_SWE_M]
     snow_depth_m = state[S_SNOW_DEPTH_M]
@@ -153,6 +184,7 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
     snow_dens_default = params[P_SNOW_DENS_DEFAULT]
     latitude_rad = params[P_LATITUDE_RAD]
     h_rail_contact = params[P_H_RAIL_CONTACT]
+    napraw_podwojne_cieplo = params[P_NAPRAW_PODWOJNE_CIEPLO] > 0.5
 
     # --- _estimate_relative_humidity (Magnus/Bolton) ---
     es_t = 6.112 * math.exp((17.67 * at_temp) / (at_temp + 243.5))
@@ -191,6 +223,12 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
         snow_depth_m = swe_m * WATERDENS / pack_density
 
     exist_snow = swe_m > 0
+    # BENCHMARK_CRT (zadanie "śnieg jako zakłócenie"): energia faktycznie
+    # pobrana z szyny W TYM KROKU - wypełniana niżej w gałęzi śniegu (g_rail)
+    # albo w gałęzi topnienia lodu, nigdy w obu naraz (patrz uzasadnienie przy
+    # bramkowaniu kanału lodu niżej - unika podwójnego liczenia tego samego
+    # strumienia h_rail_contact).
+    cieplo_odebrane_kj_m2 = 0.0
 
     if exist_snow:
         snow_temp = min(dew_point + 2.0, 0.0)  # Ts_add=2 (pySnowClim default)
@@ -280,7 +318,19 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
         lw_net = lw_down - lw_up
 
         # --- G_szyny: przewodzenie od ogrzewanej szyny (zastępuje stałą G z pySnowClim) ---
-        g_rail = h_rail_contact * max(0.0, hrt_temp) * dt
+        # BENCHMARK_CRT: bramkowane progiem PROG_SWE_MIN_M, gdy
+        # napraw_podwojne_cieplo jest włączone - patrz uzasadnienie przy
+        # stałej (efekt "pyłu śnieżnego"). Domyślnie (flaga wyłączona) warunek
+        # dodatkowy jest zawsze spełniony - stare zachowanie, bit-identyczne.
+        if swe_m > PROG_SWE_MIN_M or not napraw_podwojne_cieplo:
+            g_rail = h_rail_contact * max(0.0, hrt_temp) * dt
+        else:
+            g_rail = 0.0
+        # To ciepło FIZYCZNIE wypływa z szyny bezwarunkowo, gdy HRT > 0 i jest
+        # śnieg - niezależnie od tego, co się z nim dalej dzieje w kaskadzie
+        # (ogrzanie cold content / zamarzanie / topnienie). Stąd przypisanie
+        # TU, przed kaskadą, nie po niej.
+        cieplo_odebrane_kj_m2 = g_rail
 
         energy = sw_net + lw_net + h_sensible + e_energy + q_precip + g_rail
 
@@ -386,9 +436,23 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
         albedo = min(max(albedo, 0.0), max_albedo)
 
     # --- Topnienie kanału oblodzenia (ta sama fizyka przewodzenia od szyny) ---
-    if ice_m > 0 and hrt_temp > 0.0:
+    # BENCHMARK_CRT (zadanie "śnieg jako zakłócenie"): gdy napraw_podwojne_cieplo
+    # jest włączone, dokładamy warunek `swe_m <= 0` - BEZ niego, gdy śnieg
+    # spadnie NA JUŻ ISTNIEJĄCY lód (możliwe: lód narasta tylko gdy swe_m<=0,
+    # patrz linia ~171, ale śnieg może potem spaść NA NIEGO), ten kanał i
+    # gałąź śniegu wyżej liczyłyby ciepło z TEGO SAMEGO h_rail_contact
+    # NIEZALEŻNIE - podwójnie zabierając je szynie w jednym kroku. Fizycznie
+    # lód jest pod śniegiem, więc dopóki jest śnieg, to on ma kontakt z
+    # ciepłem szyny, nie lód bezpośrednio. Domyślnie (flaga wyłączona) warunek
+    # dodatkowy jest zawsze spełniony (`or not napraw_podwojne_cieplo`) - stare
+    # zachowanie, bit-identyczne.
+    if ice_m > 0 and (swe_m <= 0 or not napraw_podwojne_cieplo) and hrt_temp > 0.0:
         ice_melt_m = min(ice_m, (h_rail_contact * hrt_temp * dt) / (LATHEATFREEZ * WATERDENS))
         ice_m -= ice_melt_m
+        # Ciepło faktycznie zużyte na topnienie (nie pełny potencjał przed
+        # min() - gdy lód się wyczerpie w trakcie kroku, reszta strumienia
+        # fizycznie nie ma już czego topić w TYM kroku).
+        cieplo_odebrane_kj_m2 = ice_melt_m * LATHEATFREEZ * WATERDENS
 
     state[S_SWE_M] = swe_m
     state[S_SNOW_DEPTH_M] = snow_depth_m
@@ -402,7 +466,7 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
     state[S_ICE_M] = ice_m
     state[S_LAST_CLOUD_FRACTION] = last_cloud_fraction
 
-    return snow_depth_m * 1000.0, ice_m * 1000.0
+    return snow_depth_m * 1000.0, ice_m * 1000.0, cieplo_odebrane_kj_m2
 
 
 class SnowClimPhysicalModel:
@@ -415,7 +479,18 @@ class SnowClimPhysicalModel:
     .snow_depth_m) jest identyczny jak przed refaktorem na numba.
     """
 
-    def __init__(self, latitude_deg=54.1, h_rail_contact=0.01, snow_dens_default=250.0):
+    def __init__(self, latitude_deg=54.1, h_rail_contact=0.01, snow_dens_default=250.0,
+                 napraw_podwojne_cieplo=False):
+        """
+        napraw_podwojne_cieplo: BENCHMARK_CRT (zadanie "śnieg jako
+        zakłócenie") - domyślnie False = stare zachowanie, bit-identyczne
+        (kanał gołoledzi topi niezależnie od obecności śniegu, możliwe
+        podwójne liczenie tego samego ciepła szyny - patrz komentarz przy
+        bramkowaniu w _snowclim_update_core). True włącza poprawkę RAZEM ze
+        sprzężeniem zwrotnym śnieg→szyna w symulacja_fizyczna.py - te dwie
+        rzeczy są celowo spięte jedną flagą (SZYNA_SPRZEZENIE_SNIEGU), nie
+        osobnymi przełącznikami, żeby nie mnożyć kombinacji do testowania.
+        """
         ground_albedo = 0.25
         self._params = np.array([
             0.98,               # P_SNOW_EMIS - emisyjność śniegu (Snow and Climate, Armstrong & Brun)
@@ -431,6 +506,7 @@ class SnowClimPhysicalModel:
             snow_dens_default,  # P_SNOW_DENS_DEFAULT
             math.radians(latitude_deg),  # P_LATITUDE_RAD
             h_rail_contact,     # P_H_RAIL_CONTACT [kJ/m2/s/°C] - do kalibracji w terenie
+            1.0 if napraw_podwojne_cieplo else 0.0,  # P_NAPRAW_PODWOJNE_CIEPLO
         ], dtype=np.float64)
 
         self._state = np.zeros(STATE_SIZE, dtype=np.float64)
@@ -487,7 +563,15 @@ class SnowClimPhysicalModel:
           hrt_temp: temperatura szyny ogrzewanej [°C] - zastępuje stałą G z pySnowClim
           dt: długość kroku [s]
 
-        Zwraca: (grubosc_sniegu_mm, grubosc_lodu_mm)
+        Zwraca: (grubosc_sniegu_mm, grubosc_lodu_mm, cieplo_odebrane_kj_m2)
+
+        cieplo_odebrane_kj_m2 (BENCHMARK_CRT, zadanie "śnieg jako zakłócenie"):
+        energia faktycznie pobrana z szyny w TYM kroku przez topniejący
+        śnieg/lód [kJ/m²], zawsze >= 0. Dotąd obliczana i zużywana przez model
+        śniegu, ale nigdzie nie zwracana ani nie odejmowana od szyny -
+        wywołujący (symulacja_fizyczna.py) sam decyduje, czy i jak ją
+        wykorzystać (domyślnie: nie wykorzystuje, patrz
+        SZYNA_SPRZEZENIE_SNIEGU).
         """
         day_of_year = timestamp.timetuple().tm_yday
         hour_decimal = timestamp.hour + timestamp.minute / 60.0 + timestamp.second / 3600.0

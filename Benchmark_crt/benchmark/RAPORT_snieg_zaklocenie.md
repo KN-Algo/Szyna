@@ -1,8 +1,8 @@
 # Śnieg jako niemierzone zakłócenie — raport
 
-Status: **punkt kontrolny 2 z 7 zrobiony** (przestrzeń stanu + testy równoważności). Gałąź `snieg-zaklocenie`.
+Status: **punkt kontrolny 3 z 7 zrobiony** (domknięcie pętli śnieg → szyna). Gałąź `snieg-zaklocenie`.
 
-> **GDZIE SKOŃCZYŁEM — czytaj sekcję 6 na końcu pliku.**
+> **GDZIE SKOŃCZYŁEM — czytaj sekcję 6 na końcu pliku. Sekcja 7 to pełna, aktualna KONFIGURACJA (wszystkie stałe i flagi) do szybkiego odtworzenia.**
 
 ---
 
@@ -162,7 +162,7 @@ Wypełniana w trakcie. Na razie to, co już wiadomo z kodu.
 
 **Punkt 1 — przegląd repo.** Sekcje 1–3 tego pliku.
 
-**Punkt 2 — przestrzeń stanu + testy równoważności. ZAKOŃCZONE, 7/7 testów zielonych.**
+**Punkt 2 — przestrzeń stanu + testy równoważności. ZAKOŃCZONE.**
 
 Nowe pliki:
 
@@ -173,9 +173,31 @@ Nowe pliki:
 | `testy/jednostkowe/conftest.py` | ścieżki importu |
 | `pytest.ini` | `testpaths = testy/jednostkowe` — **celowo** zawęża pytest, żeby nie zbierał skryptów `testy/test_*.py` (to wielogodzinne przebiegi, nie testy) |
 
-**Najważniejsze znalezisko techniczne punktu 2:** symulator liczy kanały grzania w niestandardowej konwencji — `y_k = C·x_{k+1} + D·u_k`, czyli z JUŻ zaktualizowanego stanu, podczas gdy kanały pogodowy i słoneczne idą przez `dlsim`, czyli standardowo `y_k = C·x_k + D·u_k`. Te dwie konwencje różnią się o krok. Model stanowy odtwarza to **dokładnie** przez podstawienie `C' = C·A`, `D' = C·B + D` (przekształcenie algebraiczne, nie przybliżenie). Bez tego estymator widziałby stałą rozbieżność i brał ją za śnieg.
+**Najważniejsze znalezisko techniczne punktu 2:** symulator liczy kanały grzania w niestandardowej konwencji — `y_k = C·x_{k+1} + D·u_k`, czyli z JUŻ zaktualizowanego stanu, podczas gdy kanały pogodowy i słoneczne idą przez `dlsim`, czyli standardowo `y_k = C·x_k + D·u_k`. Model stanowy odtwarza to **dokładnie** przez `C' = C·A`, `D' = C·B + D`.
 
-Zweryfikowane testami: równoważność z symulatorem dla dt = 1 s i dt = 10 s (atol 1e-9), wzmocnienia statyczne zgodne z K_W/K_H/K_HC/K_S, model rozszerzony z d = 0 ≡ model bazowy, d = −400 W daje ten sam skutek na HRT co zmniejszenie mocy o 400 W i nie rusza CRT, model rozszerzony obserwowalny przy pomiarze HRT+CRT.
+**Punkt 3 — domknięcie pętli śnieg → szyna. ZAKOŃCZONE.**
+
+Zmienione pliki (pierwsza modyfikacja ISTNIEJĄCYCH plików w tym zadaniu — punkt 2 tylko dodawał nowe):
+
+| Plik | Co zmienione |
+|---|---|
+| `Model_sniegu_SnowClim/snowclim_physical_model.py` | `_snowclim_update_core` zwraca teraz **3.** wartość: `cieplo_odebrane_kj_m2` (energia faktycznie pobrana z szyny w tym kroku). Nowy parametr `P_NAPRAW_PODWOJNE_CIEPLO` (bool jako float) steruje DWIEMA poprawkami naraz: (a) kanał gołoledzi przestaje topić, gdy jest nad nim śnieg (unika liczenia tego samego `h_rail_contact` dwa razy), (b) próg `PROG_SWE_MIN_M=0,0001 m` odcina `g_rail` dla mikroskopijnego "pyłu śnieżnego" (patrz znalezisko niżej). `SnowClimPhysicalModel.__init__` ma nowy kwarg `napraw_podwojne_cieplo=False`. `update()` zwraca teraz 3-tuple zamiast 2 |
+| `symulacja_fizyczna.py` | Nowe stałe `SPRZEZENIE_SNIEGU_WLACZONE` (flaga, env `SZYNA_SPRZEZENIE_SNIEGU`, domyślnie **wyłączona**), `SNIEG_POWIERZCHNIA_KONTAKTU_M2=0,8`, `SNIEG_MOC_ODNIESIENIA_W=7712,0`. W `uruchom_kontroler`: `d_prev_w` (ciepło odebrane w POPRZEDNIM kroku, inicjalizowane 0.0) dokładane TYLKO do kanału HRT (`u_h_eff`), NIE do CRT. Nowe pole w `stats`: `energia_zabrana_sniegowi_kwh` (liczone ZAWSZE, diagnostyczne) i `sprzezenie_sniegu_aktywne` |
+| `testy/jednostkowe/test_sprzezenie_sniegu.py` (nowy) | 7 testów — patrz niżej |
+
+**Mechanizm (dlaczego 1 krok opóźnienia):** `g_rail` w kroku k zależy od `current_hrt` kroku k (HRT musi już być policzone, żeby wiedzieć ile ciepła szyna oddaje). Gdybyśmy chcieli od razu odjąć to ciepło od HRT w TYM SAMYM kroku k, powstałaby pętla algebraiczna (HRT zależy od śniegu, śnieg zależy od HRT, w tym samym kroku). Rozwiązanie: `d_prev_w` z kroku k-1 wchodzi do obliczenia HRT kroku k; ciepło policzone w kroku k czeka do kroku k+1. Dokładnie ten sam wzorzec co istniejące już `crt_heating_comp` w tym pliku.
+
+**Znalezisko podczas pisania testów (zgłoszone użytkownikowi, zdecydowane w rozmowie) — "pył śnieżny":** regresja Jenningsa (`psnow`, podział opadu na śnieg/deszcz) **nigdy nie daje dokładnie zera** — nawet w +12 °C to ~7,7×10⁻⁷. Każdy, choćby śladowy opad w ciepłej pogodzie tworzy mikroskopijną warstewkę (`swe_m` rzędu 1e-9 m), która włącza `exist_snow=True`, a wraz z nią `g_rail` — strumień zależy WYŁĄCZNIE od warunku logicznego "czy jest śnieg", nie od jego ILOŚCI. Potwierdzone smoke testem na realnej pogodzie (Abisko, 5 dni): **~1,5–2 kWh odebrane szynie w oknie, gdzie raportowane maks. śnieg to 0,0 mm**. To wada istniejącego (sprzed tego zadania) modelu SnowClim, uaktywniona przez nowe sprzężenie. **Decyzja użytkownika: dodać próg minimalnej grubości (`PROG_SWE_MIN_M`) pod tę samą flagę zgodności wstecznej** — zrobione, zweryfikowane testem `test_prog_pylu_sniezowego_odcina_g_rail_tylko_z_flaga`.
+
+Siedem testów w `test_sprzezenie_sniegu.py`:
+1. `test_gating_lodu_sprowadza_sie_do_starego_zachowania_gdy_flaga_wylaczona` — naprawa podwójnego liczenia nieaktywna, gdy flaga wyłączona.
+2. `test_prog_pylu_sniezowego_odcina_g_rail_tylko_z_flaga` — próg pyłu działa tylko z flagą.
+3. `test_hrt_bez_sprzezenia_zgadza_sie_z_modelem_stanowym` (dt=1,10) — **najważniejszy test regresyjny**: pełna pętla `uruchom_kontroler` z flagą OFF, HRT porównane z niezależnym przeliczeniem przez `model_stanowy_szyny` karmionym tą samą, zwróconą tablicą mocy — dowód, że śnieg (mimo że aktywnie narasta/topnieje w tle) nie dotyka toru grzania.
+4. `test_sprzezenie_wlaczone_chlodzi_hrt_nie_grzeje` — sens fizyczny kierunku efektu.
+5. `test_brak_sniegu_i_lodu_zero_ciepla_odebranego` — brak opadu ⇒ zero ciepła odebranego.
+6. `test_masa_sniegu_nigdy_ujemna` — niezmiennik M ≥ 0.
+
+**Stan weryfikacji na dziś: 14/14 testów pytest zielonych** (7 z punktu 2 + 7 z punktu 3). Dodatkowo smoke test na PRAWDZIWEJ pogodzie (Abisko, 5 dni) i TRZECH prawdziwych algorytmach (`algorytm_z_normy`, `risk_function_pid`, `fuzzy_ryzyko_1`) z flagą OFF i ON — zero błędów/wyjątków, i **po dodaniu progu pyłu śnieżnego `zabrane_sniegowi_kwh` spadło do 0,000 kWh przy flagi ON w tym (bezśnieżnym) oknie, a WSZYSTKIE pozostałe statystyki (energia, min/max HRT) wyszły identyczne między flagą OFF i ON** — dokładnie oczekiwany wynik: sprzężenie nie robi nic, gdy naprawdę nie ma śniegu.
 
 ### Środowisko
 
@@ -185,26 +207,65 @@ Lokalnie **nie ma** Pythona ze scipy/numba (systemowy `D:\python.exe` jest zepsu
 C:/Users/ostro/AppData/Local/Temp/claude/ed84a82d2187d8e4/2f387498-84d2-4837-b5fd-7d003f6a40e9/scratchpad/venv_bench/Scripts/python.exe
 ```
 
-numpy 2.5.5, scipy 1.18.1, numba 0.68.1, pandas, pytest. **To katalog tymczasowy — może zniknąć.** Odtworzenie: `py -m venv <ścieżka> && pip install numpy pandas scipy numba pytest`. Docelowo warto postawić venv w repo i dopisać go do `.gitignore` (dziś `.gitignore` nie ma wpisu na venv).
+numpy 2.5.5, scipy 1.18.1, numba 0.68.1, pandas, pytest. **To katalog tymczasowy, powiązany z konkretną sesją Claude Code — PRAWIE NA PEWNO już nie istnieje w nowej sesji.** Odtworzenie zajmuje ~1 minutę:
+
+```
+py -m venv <dowolna_sciezka>
+<dowolna_sciezka>/Scripts/python.exe -m pip install numpy pandas scipy numba pytest
+```
 
 Uruchomienie testów: `cd Benchmark_crt/benchmark && <venv>/python.exe -m pytest`
+Docelowo warto postawić venv WEWNĄTRZ repo (np. `Benchmark_crt/benchmark/.venv`) i dopisać go do `.gitignore` (dziś `.gitignore` nie ma wpisu na venv) — odciąży to przyszłe sesje z tego powtarzalnego kroku.
 
-### Następny krok: punkt 3 — domknięcie pętli śnieg → szyna
+### Następny krok: punkt 4 — estymator (Kalman na modelu rozszerzonym) + kalibracja
 
-Konkretnie do zrobienia:
+Konkretnie do zrobienia (brief, sekcja 4 i 9):
+1. Zbudować filtr Kalmana na `model_stanowy_szyny.rozszerz_o_zaklocenie()` (już gotowy i przetestowany z punktu 2) — wariant random walk (a=1) i Gauss-Markov (a<1, bliskie 1), oba do porównania.
+2. R (szum pomiaru HRT) z danych — oszacować z wariancji różnic na krótkich odcinkach stacjonarnych realnego logu (`Identyfikacja/Identyfikacja/algo (4).log`).
+3. Q dla stanów modelu + Q_d dla zakłócenia — strojenie na innowacjach (biel, test Ljunga-Boxa, NIS/NEES) na danych SUCHYCH (kwiecień-maj, log urządzenia — **baza sucha jest ważna, P=0 poza oknami testu potwierdzone przez użytkownika, patrz sekcja 5 decyzja 4**).
+4. Wskaźnik d̂_snow = d̂ − baza (mediana krocząca z okresów bez opadu, przyczynowa).
+5. Detektor zdarzenia śnieżnego (próg + histereza albo CUSUM, próg z kwantyla bazy suchej).
+6. Estymator ma działać PRZYCZYNOWO (online) — RTS tylko jako narzędzie analizy, osobno oznaczone.
 
-1. W `Model_sniegu_SnowClim/snowclim_physical_model.py` — `_snowclim_update_core` ma **zwracać pobrane ciepło** (dziś `g_rail` jest liczone lokalnie i przepada). Uwaga na drugi upust: kanał gołoledzi w linii ~390 też bierze ciepło z szyny tym samym `h_rail_contact`, i dziś robi to **niezależnie od `g_rail`** — przy współistnieniu lodu i śniegu to samo ciepło jest liczone dwa razy. Do naprawienia przy okazji.
-2. W `symulacja_fizyczna.uruchom_kontroler` — podać `d_true` z **poprzedniego** kroku na tor mocy: `u_eff = u_delayed + d_prev/7712` (bez tego powstaje pętla algebraiczna: HRT zależy od śniegu, śnieg od HRT w tym samym kroku).
-3. Flaga wstecznej zgodności: **domyślnie wyłączona**, włączana np. `SZYNA_SPRZEZENIE_SNIEGU=1`. Flaga dotyczy **nowego sprzężenia**, nie samego modelu śniegu (SnowClim jedzie zawsze) — patrz rozbieżność 5 w sekcji 2.
-4. Test regresyjny: z wyłączoną flagą energia i metryki identyczne co do bitu.
-5. Test bilansu energii: ciepło zabrane szynie = ogrzanie śniegu do 0 °C + ciepło topnienia (z tolerancją), M ≥ 0 zawsze.
-6. Decyzja do opisania: plateau 0 °C z briefu **nie jest nakładane na HRT**, bo HRT to temperatura masy szyny/czujnika, a nie powierzchni styku ze śniegiem. Skończone h·A_c = 8 W/K samo ogranicza strumień. Uzasadnić w sekcji 2 raportu.
-
-Dalej: punkt 4 (estymator + kalibracja na danych suchych), 5 (testy syntetyczne i wrażliwość), 6 (zima + `algorytm_z_normy`), 7 (raport).
+Dalej: punkt 5 (testy syntetyczne na prawdziwym szumie + wrażliwość), 6 (wybór zimy + `algorytm_z_normy`), 7 (ten raport, dopisać resztę).
 
 ### Nierozstrzygnięte, do wyjaśnienia przy okazji
 
 - **`LITERATURA_opoznienia.md` nie istnieje** w tym repo. Opóźnienia z briefu (CRT ← słońce 110 min, HRT ← 142 min) nie zgadzają się z repo (stałe czasowe 94 min i 584 min). Skąd te liczby? Inny projekt („Szyna" zamiast „Szyna_2")?
 - **Rozbieżność 7,7 kW / 14 kW** — na razie obchodzimy ją (decyzja 6), ale energia [kWh] w całym benchmarku jest liczona z mocy ~1,8× większej niż ta, przy której zidentyfikowano model. Do osobnej decyzji, bo poprawka unieważnia stare wyniki z klastra.
 - `A_eff` (powierzchnia zbierania śniegu) przyjęta równa `A_c`. Jeśli firma poda realną geometrię ZNOR3, podmienić.
+- Czy próg `PROG_SWE_MIN_M=0,1 mm w.e.` jest odpowiednią wartością? To nowa, nieprzedyskutowana osobno liczba (wybrana przeze mnie jako "wyraźnie poniżej jakiegokolwiek realnego opadu śniegu, wyraźnie powyżej efektu pyłu") — jeśli ktoś zapyta "skąd ta liczba", nie ma za nią pomiaru, tylko zdroworozsądkowe oszacowanie rzędu wielkości.
+
+---
+
+## 7. KONFIGURACJA — wszystkie stałe i flagi na dziś (2026-11-29)
+
+Migawka do szybkiego odtworzenia stanu, gdyby trzeba było wrócić do tego zadania w nowej sesji bez czytania całej historii zmian.
+
+**Flaga główna** (`symulacja_fizyczna.py`):
+```
+SPRZEZENIE_SNIEGU_WLACZONE = env SZYNA_SPRZEZENIE_SNIEGU, domyślnie '0' (WYŁĄCZONE)
+```
+Włącza RAZEM: (1) sprzężenie zwrotne śnieg→HRT, (2) naprawę podwójnego liczenia ciepła (lód pod śniegiem), (3) próg pyłu śnieżnego. Celowo jedna flaga, nie trzy osobne — decyzja użytkownika, żeby nie mnożyć kombinacji do testowania.
+
+**Stałe fizyczne nowe** (`symulacja_fizyczna.py`):
+| Stała | Wartość | Skąd |
+|---|---|---|
+| `SNIEG_POWIERZCHNIA_KONTAKTU_M2` | 0,8 m² (= 4 m × 0,2 m) | ZAŁOŻENIE uzgodnione z użytkownikiem; env `SZYNA_SNIEG_A_KONTAKTU_M2` |
+| `SNIEG_MOC_ODNIESIENIA_W` | 7712,0 W | ZMIERZONE (PWRL1+PWRL2 ze skoku testowego) — ta sama liczba co `model_stanowy_szyny.MOC_ODNIESIENIA_W` |
+
+**Stałe fizyczne nowe** (`Model_sniegu_SnowClim/snowclim_physical_model.py`):
+| Stała | Wartość | Skąd |
+|---|---|---|
+| `PROG_SWE_MIN_M` | 0,0001 m (0,1 mm w.e.) | ZAŁOŻONE przeze mnie (rząd wielkości, nie pomiar) — patrz "Nierozstrzygnięte" wyżej |
+
+**Decyzje projektowe (sekcja 5) w jednym zdaniu każda:**
+domknij SnowClim, nie buduj nowego · faza opadu z Jenningsa na `opad_mm` · algorytm z normy = tylko `algorytm_z_normy` · P=0 poza oknami testu POTWIERDZONE przez użytkownika · A_c=0,8 m² · moc odniesienia=7712 W (nie 14 kW) · d wpływa TYLKO na HRT, nie CRT · pytest dla nowych testów, nastawiony na łapanie błędów nie formalność.
+
+**Jak szybko sprawdzić, że wszystko nadal działa** (po odtworzeniu venv):
+```
+cd Benchmark_crt/benchmark
+<venv>/python.exe -m pytest -v
+```
+Oczekiwany wynik: 14 passed.
 

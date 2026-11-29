@@ -199,6 +199,29 @@ na ~3.3x więcej niż szacunek analityczny sugerował (historia czujników rośn
 do ~86400 próbek, nie 43200, zanim przycinanie w ogóle zadzieje - przycinanie
 odpala się dopiero przy przekroczeniu 2x limitu SENSOR_HISTORY_MAX_SAMPLES).
 
+## Zadanie w toku: śnieg jako niemierzone zakłócenie (gałąź `snieg-zaklocenie`)
+
+Rozpoczęte 2026-11-29, obszerny brief użytkownika (dodać fizyczny model śniegu
+jako zakłócenie na torze mocy + estymator Kalmana offset-free + scenariusz
+zimowy). **Pełny, aktualny stan, decyzje i następne kroki: patrz
+`RAPORT_snieg_zaklocenie.md` w tym katalogu, sekcja 6 "GDZIE SKOŃCZYŁEM" (stan
+bieżący) i sekcja 7 "KONFIGURACJA" (wszystkie stałe/flagi do odtworzenia) -
+ten plik NIE duplikuje tamtej treści, tylko wskazuje gdzie jest.**
+
+Skrót dla orientacji: punkty 1-3 z 7 zrobione (przegląd repo, model stanowy
+szyny + testy równoważności w `model_stanowy_szyny.py`/
+`testy/jednostkowe/test_model_stanowy.py`, domknięcie pętli śnieg→HRT w
+`symulacja_fizyczna.py`/`Model_sniegu_SnowClim/snowclim_physical_model.py` +
+`testy/jednostkowe/test_sprzezenie_sniegu.py`). Nowa flaga
+`SZYNA_SPRZEZENIE_SNIEGU` (domyślnie wyłączona = stare zachowanie). 14/14
+testów pytest zielonych. Następny krok: estymator Kalmana (punkt 4).
+
+**WAŻNE dla innych agentów wchodzących w projekt:** ten branch DODAJE pytest
+(`pytest.ini`, `testy/jednostkowe/`) - pierwsze użycie pytest w tym repo,
+celowo odseparowane od `testy/test_*.py` (to są samodzielne skrypty
+symulacyjne, nie testy). Lokalnie trzeba własnego venv ze scipy/numba/pytest -
+patrz sekcja "Środowisko" w `RAPORT_snieg_zaklocenie.md`.
+
 ## Status / co jest zrobione
 
 - [x] **Nasłonecznienie w fizyce obiektu (Benchmark_crt, 2026-09-28)** - trzeci składnik temperatury OBU szyn:
