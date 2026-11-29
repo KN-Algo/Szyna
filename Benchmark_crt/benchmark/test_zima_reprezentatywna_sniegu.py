@@ -163,7 +163,8 @@ def main():
     print(f"Precision={jakosc['precision']:.3f} Recall={jakosc['recall']:.3f}")
 
     wiersz = {**stats, 'czas_ponizej_floor_s': czas_ponizej_floor_s, **{f'detekcja_{k}': v for k, v in jakosc.items()}}
-    sufiks = 'ON' if sprzezenie else 'OFF'
+    print(f"h_rail_contact = {fiz.SNIEG_H_KONTAKTU:g} kJ/m2/s/C")
+    sufiks = ('ON' if sprzezenie else 'OFF') + f'_h{fiz.SNIEG_H_KONTAKTU:g}'
     sciezka = os.path.join(BASE_DIR, f'wyniki_zima_reprezentatywna_sprzezenie_{sufiks}.csv')
     pd.DataFrame([wiersz]).to_csv(sciezka, index=False)
     print(f"\nZapisano: {sciezka}")

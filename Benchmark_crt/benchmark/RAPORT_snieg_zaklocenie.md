@@ -417,3 +417,18 @@ Każdy krok zapisuje własny CSV w tym katalogu (`wyniki_*.csv`, nieśledzone w 
 
 **Zadanie (punkty 1-7 z 7) ZAKOŃCZONE.**
 
+---
+
+## 9. Scenariusz pesymistyczny wymiany ciepła szyna–śnieg (2026-11-29, po zamknięciu zadania)
+
+Na prośbę użytkownika ("zachować pesymistyczny scenariusz dla szyny i oddawania ciepła przez śnieg", z uzasadnieniem w literaturze). **Pełne uzasadnienie, źródła i wyniki: `notatki/literatura_wymiana_ciepla_szyna_snieg.md`.**
+
+**Zmiany w kodzie:**
+- `symulacja_fizyczna.py`: `SNIEG_H_KONTAKTU_NOMINALNY=0.01`, `SNIEG_H_KONTAKTU_PESYMISTYCZNY=0.4` [kJ/m²/s/°C]. Domyślnie pesymistyczny przy sprzężeniu ON, nominalny przy OFF (przebiegi bez sprzężenia bit-identyczne ze starymi). Env `SZYNA_SNIEG_H_KONTAKTU` nadpisuje.
+- `snowclim_physical_model.py`: korekta bilansu energii (pod flagą) — gdy pokrywa stopi się w trakcie kroku, szyna oddaje tylko ciepło faktycznie przyjęte przez śnieg, nie cały `g_rail`. Bez tego duże `h` łamałoby zasadę zachowania energii. Przy h nominalnym wynik bez zmian (sprawdzone: Wrocław/Suwałki ON identyczne jak przed korektą).
+- 2 nowe testy, **25/25 zielonych**.
+
+**Źródło wartości 400 W/m²K:** Williams 1974 (NRC CBD-160) — powierzchnia ogrzewana ~1,1°C oddaje 258–431 W/m² topniejącemu śniegowi, stąd h ≥ 230–390 W/m²K; niezależnie: przewodzenie przez film wody roztopowej ~1,4 mm. Kontekst polski: Flis 2019/2020 (AEE, szyna 49E1, grzałka 330 W/m).
+
+**Wyniki i najważniejsze znalezisko:** 40× większe h daje tylko +0,5% energii (Wrocław) / +0,04% (Suwałki) i ~10–40% więcej ciepła odebranego przez śnieg — bo całkowite ciepło jest ograniczone ciepłem topnienia opadu, nie przez h. Min HRT bez zmian (z konstrukcji: `g_rail = h·max(0,HRT)`, śnieg nie chłodzi szyny poniżej 0°C). Za to max grubość śniegu spada 28,3→1,1 mm (Wrocław) i 59,4→1,9 mm (Suwałki). **Scenariusz pesymistyczny dla szyny jest optymistyczny dla zalegania śniegu** — dla oceny bezpieczeństwa algorytmów (śnieg w strefie roboczej) pesymistyczny jest raczej h mały. Wybór domyślnej wartości do potwierdzenia przez użytkownika.
+

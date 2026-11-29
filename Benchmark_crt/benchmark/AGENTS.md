@@ -236,6 +236,14 @@ tematu później (np. żeby podnieść wykrywalność) - zacznij od sekcji 8
 ograniczenie #2 (`h_rail_contact` nigdy niezmierzone w terenie, to JEDYNY
 realny dźwignia na wykrywalność).
 
+**Scenariusz pesymistyczny `h` (2026-11-29, RAPORT sekcja 9,
+`notatki/literatura_wymiana_ciepla_szyna_snieg.md`):** przy sprzężeniu ON
+domyślnie `h=0,4 kJ/m²/s/°C` (400 W/m²K, z literatury: Williams 1974 NRC,
+Flis 2019/2020), przy OFF zostaje 0,01 (bit-identyczne stare wyniki). Env
+`SZYNA_SNIEG_H_KONTAKTU` nadpisuje. UWAGA: duże h jest pesymistyczne dla
+bilansu cieplnego szyny, ale OPTYMISTYCZNE dla zalegania śniegu (max grubość
+28→1 mm) - przy ocenie bezpieczeństwa algorytmów to ma znaczenie. 25/25 testów.
+
 **WAŻNE dla innych agentów wchodzących w projekt:** ten branch DODAJE pytest
 (`pytest.ini`, `testy/jednostkowe/`) - pierwsze użycie pytest w tym repo,
 celowo odseparowane od `testy/test_*.py` (to są samodzielne skrypty

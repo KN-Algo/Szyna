@@ -10,6 +10,7 @@ i [`wyniki_excel/README.md`](wyniki_excel/README.md) (jak czytać każdy plik Ex
 |---|---|---|
 | [`model_do_wizualizacji.md`](model_do_wizualizacji.md) | **Pełny opis obiektu**: wszystkie transmitancje (pogoda/słońce/grzanie, HRT i CRT), model śniegu SnowClim, z oznaczeniem każdej liczby jako ZMIERZONA / ZAŁOŻONA / WYLICZANA. | Stan na 2026-09-28 (po dodaniu słońca). **NIE opisuje jeszcze sprzężenia śnieg→HRT z 2026-11-29** (patrz `RAPORT_snieg_zaklocenie.md` w katalogu nadrzędnym — ten dokument jest aktualnym źródłem prawdy dla zmian po 11-29, ten plik trzeba będzie dociągnąć). |
 | [`srodowisko_symulacyjne.md`](srodowisko_symulacyjne.md) | Całe środowisko: skąd pogoda, jak liczony krok symulacji, co widzi sterownik, bezpiecznik parytetu. | ⚠️ **CZĘŚCIOWO NIEAKTUALNE** — sekcja 4 (transmitancja grzania) opisuje STARY model SOPDT (K_H=51,1, z opóźnieniem transportowym), a kod ma od dawna FOLP_Z (K_H=47,17, L=0, patrz `symulacja_fizyczna.py`). Sekcja 5 (śnieg) zgadza się z kodem fizyki śniegu samej w sobie, ale NIE wspomina sprzężenia zwrotnego z 2026-11-29. Traktuj sekcje 1-3 i 5 jako wiarygodne, sekcję 4 jako historyczną. |
+| [`literatura_wymiana_ciepla_szyna_snieg.md`](literatura_wymiana_ciepla_szyna_snieg.md) | Przegląd literatury (Williams 1974 NRC, Flis 2019/2020 AEE, SnowClim 2022, Sturm 1997) uzasadniający współczynnik kontaktu szyna–śnieg `h`: nominalny 10 W/m²K vs **pesymistyczny 400 W/m²K** (domyślny przy sprzężeniu ON). | Aktualny (2026-11-29). |
 | [`model_rls_obiektu_do_wizualizacji.md`](model_rls_obiektu_do_wizualizacji.md) | Mechanizm RLS — jak algorytmy "model adaptacyjny" identyfikują obiekt NA ŻYWO z pomiarów (nie ze stałych), używane przez rodzinę `*_model_adaptacyjny*`. | Osobny mechanizm od powyższych dwóch (adaptacyjna identyfikacja, nie stałe transmitancje) — nie koliduje, nie wymaga aktualizacji po zmianach śniegu. |
 
 **Najbardziej aktualny opis transmitancji w ogóle:** `RAPORT_snieg_zaklocenie.md` (katalog nadrzędny), sekcje 1-4 — zawiera pełny zapis matematyczny ze wszystkimi wartościami parametrów, stan na dziś, w tym nowy kanał zakłócenia śniegowego D.
@@ -39,5 +40,5 @@ i [`wyniki_excel/README.md`](wyniki_excel/README.md) (jak czytać każdy plik Ex
 - Opis pojedynczego algorytmu → [`algorytmy/<nazwa>.md`](algorytmy/README.md)
 - Jak czytać konkretny plik Excela z wynikami → [`wyniki_excel/<nazwa>.md`](wyniki_excel/README.md)
 - Historia decyzji projektowych, co zrobione/w trakcie → `AGENTS.md` (katalog nadrzędny)
-- Zadanie "śnieg jako zakłócenie" (w toku) → `RAPORT_snieg_zaklocenie.md` (katalog nadrzędny), sekcja 6 (stan) i 7 (konfiguracja)
+- Zadanie "śnieg jako zakłócenie" (zakończone) → `RAPORT_snieg_zaklocenie.md` (katalog nadrzędny), sekcja 8 (podsumowanie), 9 (scenariusz pesymistyczny)
 - Rysunki/wykresy diagnostyczne → `rysunki/`, `rysunki_prognoz/`

@@ -170,6 +170,47 @@ def test_prog_pylu_sniezowego_odcina_g_rail_tylko_z_flaga():
     )
 
 
+def test_cieplo_odebrane_nie_przekracza_energii_gdy_pokrywa_znika_w_kroku():
+    """
+    Scenariusz pesymistyczny (duże h_rail_contact): strumień g_rail w jednym
+    kroku jest większy niż energia potrzebna do stopienia całej cienkiej
+    pokrywy. Z flagą: szyna oddaje tylko tyle, ile śnieg faktycznie przyjął
+    (reszta nie ma czego topić). Bez flagi: stare zachowanie - cały g_rail.
+    """
+    params = np.zeros(PARAMS_SIZE)
+    params[P_H_RAIL_CONTACT] = sf.SNIEG_H_KONTAKTU_PESYMISTYCZNY
+    hrt_temp, dt = 20.0, 10.0
+    g_rail = sf.SNIEG_H_KONTAKTU_PESYMISTYCZNY * hrt_temp * dt
+    swe_cienka = PROG_SWE_MIN_M * 1.2  # ~40 kJ/m² do stopienia, g_rail = 80 kJ/m²
+
+    def krok(flaga_naprawy):
+        state = np.zeros(STATE_SIZE)
+        state[S_SWE_M] = swe_cienka
+        state[S_PACK_DENSITY] = 250.0
+        p = params.copy()
+        p[P_NAPRAW_PODWOJNE_CIEPLO] = 1.0 if flaga_naprawy else 0.0
+        _, _, cieplo = _snowclim_update_core(
+            state, p, 15, 12.0, -3.0, -5.0, 0.0, 1009.0, 0.0, 0.0, hrt_temp, dt)
+        return cieplo, state[S_SWE_M]
+
+    cieplo_off, _ = krok(False)
+    cieplo_on, swe_po = krok(True)
+    assert cieplo_off == pytest.approx(g_rail), "bez flagi - stare zachowanie, pełny g_rail"
+    assert swe_po == 0.0, "scenariusz ma stopić całą pokrywę w jednym kroku"
+    assert 0.0 < cieplo_on < 0.75 * g_rail, (
+        "z flagą szyna nie może oddać więcej, niż śnieg przyjął przed zniknięciem"
+    )
+
+
+def test_h_kontaktu_nominalne_bez_sprzezenia():
+    """Zgodność wsteczna: bez sprzężenia (i bez nadpisania env) h_rail_contact
+    musi zostać starą wartością domyślną modelu SnowClim."""
+    import os
+    if sf.SPRZEZENIE_SNIEGU_WLACZONE or os.environ.get('SZYNA_SNIEG_H_KONTAKTU', '').strip():
+        pytest.skip("test dotyczy wyłącznie konfiguracji domyślnej")
+    assert sf.SNIEG_H_KONTAKTU == sf.SNIEG_H_KONTAKTU_NOMINALNY == 0.01
+
+
 @pytest.mark.parametrize('dt', [1.0, 10.0])
 def test_hrt_bez_sprzezenia_zgadza_sie_z_modelem_stanowym(dt):
     """

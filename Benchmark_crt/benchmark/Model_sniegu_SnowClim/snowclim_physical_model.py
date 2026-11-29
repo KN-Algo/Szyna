@@ -369,8 +369,13 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
             snow_depth_m = swe_m * WATERDENS / pack_density
         else:
             snow_depth_m = 0.0
-
-        # --- _apply_sublimation ---
+            # BENCHMARK_CRT: pokrywa stopiła się W TRAKCIE kroku - nadwyżka
+            # `energy` nie ma już czego topić i przepada, więc szyna jej
+            # fizycznie nie oddała. Bez tej korekty cieplo_odebrane = g_rail
+            # w całości łamie bilans energii przy dużym h_rail_contact
+            # (scenariusz pesymistyczny). Pod flagą - stare zachowanie bez zmian.
+            if napraw_podwojne_cieplo and energy > 0:
+                cieplo_odebrane_kj_m2 = max(0.0, g_rail - energy)
         mass_flux_m = -(e_mass / WATERDENS)
         if mass_flux_m > 0:  # sublimacja/parowanie - ubytek masy
             loss = min(swe_m, mass_flux_m)

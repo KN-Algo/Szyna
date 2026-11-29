@@ -151,6 +151,26 @@ SNIEG_POWIERZCHNIA_KONTAKTU_M2 = float(os.environ.get('SZYNA_SNIEG_A_KONTAKTU_M2
 # zwrotny byłby cykliczny; zgodność obu stałych pilnowana testem).
 SNIEG_MOC_ODNIESIENIA_W = 7712.0
 
+# Współczynnik przewodności kontaktu szyna<->śnieg h [kJ/m²/s/°C] (1 kJ/m²/s/°C
+# = 1000 W/m²K) w SnowClimPhysicalModel - strumień g_rail = h * max(0, HRT).
+# Uzasadnienie obu wartości z literaturą: notatki/literatura_wymiana_ciepla_szyna_snieg.md.
+#   NOMINALNY  = 0.01 (10 W/m²K) - dotychczasowa wartość domyślna modelu,
+#                "do kalibracji w terenie", nigdy niezmierzona. Optymistyczna
+#                dla szyny (śnieg prawie nie odbiera ciepła).
+#   PESYMISTYCZNY = 0.4 (400 W/m²K) - górna granica wywiedziona z założeń
+#                projektowych systemów topienia śniegu (Williams 1974, NRC
+#                CBD-160: powierzchnia ~1,1°C oddaje 258-431 W/m² topniejącemu
+#                śniegowi) i z przewodzenia przez film wody roztopowej (~1,4 mm).
+# Wybór: PESYMISTYCZNY przy włączonym sprzężeniu (decyzja użytkownika
+# 2026-11-29 - "zachować pesymistyczny scenariusz dla szyny"), NOMINALNY przy
+# wyłączonym - tak przebiegi bez sprzężenia zostają bit-identyczne ze starymi
+# wynikami klastra. Env SZYNA_SNIEG_H_KONTAKTU nadpisuje oba przypadki.
+SNIEG_H_KONTAKTU_NOMINALNY = 0.01
+SNIEG_H_KONTAKTU_PESYMISTYCZNY = 0.4
+_h_env = os.environ.get('SZYNA_SNIEG_H_KONTAKTU', '').strip()
+SNIEG_H_KONTAKTU = (float(_h_env) if _h_env else
+                    (SNIEG_H_KONTAKTU_PESYMISTYCZNY if SPRZEZENIE_SNIEGU_WLACZONE else SNIEG_H_KONTAKTU_NOMINALNY))
+
 # BENCHMARK_CRT (2026-09-27): realne urządzenie ma zabezpieczenie termiczne HRT
 # załączające się przy 45°C - monitorowane (NIE egzekwowane jako clamp mocy)
 # w uruchom_kontroler niżej - patrz nagłówek pliku po pełne uzasadnienie.
@@ -478,6 +498,7 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
     czas_zabezp_termicznego_s = 0.0
     kroki_zabezp_termicznego = 0
     ice_model = SnowClimPhysicalModel(latitude_deg=SUWALKI_LATITUDE_DEG,
+                                       h_rail_contact=SNIEG_H_KONTAKTU,
                                        napraw_podwojne_cieplo=SPRZEZENIE_SNIEGU_WLACZONE)
 
     # Informujemy kontroler o RZECZYWISTYM kroku, w jakim będzie odpytywany -
