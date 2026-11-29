@@ -245,6 +245,35 @@ Baza sucha (mediana krocząca 24h, przyczynowa) działa poprawnie: d̂_snow ma �
 
 Dalej: punkt 5 (testy syntetyczne na prawdziwym szumie + wrażliwość — W TYM minimalna wykrywalna amplituda d, patrz akapit wyżej), 6 (wybór zimy + `algorytm_z_normy`), 7 (ten raport, dopisać resztę).
 
+### Punkt 5 — testy syntetyczne na prawdziwym szumie + wrażliwość. ZROBIONE.
+
+Nowy plik: `testy_syntetyczne_wrazliwosc_sniegu.py`. Metoda (brief sekcja 9): `HRT_syn = HRT_pomiar + G_P·d_true` — HRT_pomiar to PRAWDZIWY zmierzony HRT z suchego okna urządzenia (ten sam log co kalibracja punktu 4, najdłuższy ciągły suchy odcinek = 190,6h), więc szum/błąd modelu pogody jest PRAWDZIWY, nie syntetyczny biały szum. G_P·d_true liczone TYM SAMYM modelem stanowym (`model_stanowy_szyny.rozszerz_o_zaklocenie`), którym dysponuje filtr — "prawda" i "model filtru" są z konstrukcji zgodne co do dynamiki, jedyna niezgodność to prawdziwy szum pogodowy (dokładnie to, co baza sucha ma odseparować). Finalne q_d=10000/a_zaniku=0,995 z punktu 4, bez dalszego przestrajania.
+
+**Znalezisko nr 3 (metodologiczne, znalezione i naprawione w trakcie):** pierwszy przebieg testu dawał absurdalny próg detektora (próg≈3970W wobec oczekiwanych ~600-800W) i w efekcie 0% wykryć nawet przy 2000W skoku. Przyczyna: filtr Kalmana startuje z x=0, P=I (brak historii) i pierwsze ~10h dają gigantyczny transient zbiegania (zmierzone: kwantyl 99% |d̂_snow| ~20 000W w 1. godzinie → ~600W po 10h). Próg liczony (jak w kalibracji punktu 4) z kwantyla na oknie PRZED zdarzeniem — ale okno zaczynało się od próbki 0, czyli było zdominowane transientem startowym. Naprawione: próg i start zdarzenia liczone PO 10h "rozgrzania" filtru (`ROZGRZANIE_PUNKTOW`). Po naprawie próg wychodzi ~600-700W — zgodny z rzędem wielkości progu z kalibracji (792W, inny, dłuższy odcinek danych).
+
+**Wyniki (tabela pełna: `wyniki_testy_syntetyczne_sniegu.csv`):**
+
+| Scenariusz | RMSE d̂ | bias d̂ | recall (4h skok) | Uwaga |
+|---|---|---|---|---|
+| Skok 50-300W | ~304-305W | +65...+75W | 2-17% | praktycznie niewykrywalne — szum < sygnał |
+| Skok 500W | 306W | +79W | 50% | granica — rzut monetą |
+| Skok 1000W | 310W | +85W | 94% | wiarygodnie wykrywalne |
+| Skok 2000W | 317W | +90W | 100% | pewnie wykrywalne, opóźnienie=0s |
+| Rampa 500W/6h narostu | 202W | +51W | - | RMSE niższe (łatwiejsza do śledzenia niż skok) |
+| Śnieżyca fizyczna (SnowClim, 2mm/h i 8mm/h, h_rail_contact=0,01) | 211-249W | +39...+41W | ~1-2% | amplituda = **40W niezależnie od intensywności opadu** (patrz niżej) — niewykrywalna |
+
+**Minimalna wykrywalna amplituda — ODPOWIEDŹ WAŻONA, nie jedna liczba:** "wykryto" (choć jeden punkt przekroczył próg) daje już 50W, ale to złudne — recall (odsetek czasu zdarzenia realnie wykryty) pokazuje prawdziwy obraz: **≥1000W = wiarygodnie wykrywalne (recall>90%), ~500W = granica (50/50), <300W = praktycznie niewykrywalne**. Odchylenie std bazy suchej z punktu 4 (298W) jest bezpośrednią przyczyną — RMSE na WSZYSTKICH scenariuszach utrzymuje się ~300-320W niezależnie od amplitudy d_true, bo to jest podłoga szumu modelu pogody, nie błąd samego filtru śledzącego d.
+
+**Znalezisko fizyczne (śnieżyca przez SnowClim):** przy domyślnym `h_rail_contact=0,01 kJ/m²/s/°C` i szynie grzanej do +5°C, strumień ciepła zabierany szynie jest LIMITOWANY PRZEWODNOŚCIĄ kontaktu śnieg-szyna (g_rail = h_rail_contact × hrt_temp × dt, bramkowane obecnością śniegu), NIE intensywnością opadu — dlatego 2mm/h i 8mm/h dają IDENTYCZNĄ amplitudę (40W = 0,01 × 5 × 0,8m² × 1000). Intensywność opadu wpływa na CZAS TRWANIA zdarzenia (więcej śniegu = dłużej zajmuje stopić), nie na chwilową moc. 40W jest głęboko pod progiem detekcji (~1000W) — **potwierdza wcześniejszy niepokój z punktu 4**: typowe, umiarkowane opady śniegu na tym modelu fizycznym z domyślnym h_rail_contact są nierozróżnialne od szumu modelu pogody. `h_rail_contact=0,01` to wartość domyślna "do kalibracji w terenie" (patrz komentarz w kodzie) — jeśli firma poda realny współczynnik (prawdopodobnie wyższy dla metalowej szyny w kontakcie ze śniegiem), amplituda d i wykrywalność wzrosną proporcjonalnie (liniowo, bo h_rail_contact wchodzi mnożnikowo).
+
+**Analiza wrażliwości:**
+- **Niezgodność modelu (K_H prawdy vs filtru, ±10/20%):** bias systematycznie przesuwa się z +177W (prawda słabsza o 20% niż model filtru) do -19W (prawda silniejsza o 20%) na skoku 500W — degradacja umiarkowana, filtr nie "wybucha", tylko lekko nie trafia w amplitudę. Oczekiwane dla filtru liniowego z błędem wzmocnienia.
+- **Poziom szumu pomiaru (R×1/2/4/8):** RMSE praktycznie stałe (306→323W nawet przy 8× szumie) — bo R_HRT na tym odcinku jest i tak bardzo małe (0,00324°C², std=0,057°C), zdominowane przez podłogę błędu modelu pogody (298W), nie przez szum czujnika. Filtr jest odporny na pogorszenie SAMEGO szumu pomiaru w tym zakresie.
+- **A_eff powierzchni kontaktu śniegu (±20%):** liniowe przeskalowanie amplitudy d_true (400/500/600W) i tym samym RMSE/wykrywalności — brak nieliniowych efektów, zgodnie z tym, że A_eff wchodzi mnożnikowo w cały tor.
+- **Random walk (a=1,0) vs Gauss-Markov (a=0,995):** RÓŻNICA PRAKTYCZNIE ZEROWA na zdarzeniach 4h (RMSE różni się <1W na każdej amplitudzie) — a_zaniku wpływa na długoterminowy dryf d̂ (stąd jego rola w strojeniu NIS/Ljung-Boxa punktu 4), ale nie na zdolność śledzenia pojedynczego, kilkugodzinnego zdarzenia. Wybór a=0,995 z punktu 4 pozostaje uzasadniony (lepsze NIS), nie pociąga kosztu w wykrywalności zdarzeń.
+
+**Wniosek punktu 5:** estymator działa matematycznie poprawnie (śledzi d_true z RMSE zdominowanym przez znaną, zmierzoną w punkcie 4 podłogę szumu pogodowego ~300W, nie przez błąd implementacji) i jest odporny na umiarkowane niezgodności modelu/szumu. Realny limit praktyczny leży w SAMYM zjawisku: przy obecnych parametrach fizycznych (zwłaszcza `h_rail_contact`) typowe zdarzenia śniegowe generują sygnał (~40-300W) porównywalny albo słabszy niż szum modelu pogody (~300W) — detekcja JEST wiarygodna dla silnych zdarzeń (≥1000W, odpowiadające znacznie wyższemu h_rail_contact albo większej powierzchni kontaktu), ale NIE dla cienkiego/umiarkowanego śniegu z domyślnymi parametrami. To nie jest wada filtru, to granica tego, co fizycznie da się zmierzyć pośrednio przez temperaturę szyny z tym poziomem szumu modelu pogody.
+
 ### Nierozstrzygnięte, do wyjaśnienia przy okazji
 
 - **`LITERATURA_opoznienia.md` nie istnieje** w tym repo. Opóźnienia z briefu (CRT ← słońce 110 min, HRT ← 142 min) nie zgadzają się z repo (stałe czasowe 94 min i 584 min). Skąd te liczby? Inny projekt („Szyna" zamiast „Szyna_2")?

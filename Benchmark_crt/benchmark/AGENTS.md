@@ -216,8 +216,13 @@ szyny + testy równoważności w `model_stanowy_szyny.py`/
 `estymator_zaklocenia_sniegu.py` + kalibracja na realnym logu urządzenia w
 `kalibracja_estymatora_sniegu.py` + `testy/jednostkowe/test_estymator_zaklocenia.py`).
 Nowa flaga `SZYNA_SPRZEZENIE_SNIEGU` (domyślnie wyłączona = stare zachowanie).
-**23/23 testów pytest zielonych.** Następny krok: testy syntetyczne na
-prawdziwym szumie + wrażliwość (punkt 5).
+**23/23 testów pytest zielonych.** Punkt 5 (testy syntetyczne na prawdziwym
+szumie + wrażliwość, `testy_syntetyczne_wrazliwosc_sniegu.py`) ZROBIONY:
+minimalna WIARYGODNIE wykrywalna amplituda d ≈1000W (recall>90%), szum modelu
+pogody (~300W std) jest podłogą RMSE niezależnie od amplitudy, realistyczna
+śnieżyca przez SnowClim z domyślnym `h_rail_contact=0,01` daje tylko ~40W
+(niewykrywalne) - szczegóły w RAPORT_snieg_zaklocenie.md sekcja 6. Następny
+krok: punkt 6 (wybór zimy + `algorytm_z_normy` ze sprzężeniem śniegu).
 
 **WAŻNE dla innych agentów wchodzących w projekt:** ten branch DODAJE pytest
 (`pytest.ini`, `testy/jednostkowe/`) - pierwsze użycie pytest w tym repo,
