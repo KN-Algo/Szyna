@@ -292,13 +292,13 @@ Nowy plik: `test_zima_reprezentatywna_sniegu.py`. Dane: `Pogoda_pomiary_15_minut
 
 **Znalezisko fizyczne (sprzężenie realnie zmienia zachowanie, nie jest kosmetyczne):** przy włączonym sprzężeniu śnieg ZABIERA mniej energii szynie (2,87 vs 52,57 kWh) ale ŚNIEG TRWA DŁUŻEJ i jest GRUBSZY (28,3mm vs 6,5mm max) — mechanizm: ciepło odebrane szynie przez topniejący śnieg w kroku k obniża HRT w kroku k+1 (sprzężenie ujemne), więc szyna jest odrobinę chłodniejsza niż bez sprzężenia, co ZWALNIA tempo topnienia w kolejnych krokach — samowzmacniający się efekt ("śnieg chłodzi szynę → szyna topi wolniej → śnieg zalega dłużej i grubieje → wciąż chłodzi"). To jest fizycznie SENSOWNE zachowanie pętli zwrotnej (dokładnie ten mechanizm, który brief chciał domknąć w punkcie 3), nie artefakt. `algorytm_z_normy` i tak reaguje bezpiecznie w obu przypadkach (min HRT identyczne, floor nigdy nie przekroczony) — automat histerezowy z marginesem bezpieczeństwa normy LET-1 nie jest wrażliwy na tę różnicę energetycznie/bezpiecznie, tylko w samej dynamice grubości śniegu.
 
-**Jakość detekcji estymatora (na wyniku symulacji ON, estymator na siatce 60s, ground truth = `Snieg_mm>0` z modelu fizycznego, niedostępne realnemu kontrolerowi):**
+**Jakość detekcji estymatora (na wyniku symulacji ON, estymator na siatce 60s, `wspolczynnik_slonca=None`→domyślne tłumienie zimowe 0,5 — ZGODNIE z ostrzeżeniem w sekcji 7, NIE 1,0 z kalibracji wiosennej, ground truth = `Snieg_mm>0` z modelu fizycznego, niedostępne realnemu kontrolerowi):**
 
 | | Sprzężenie OFF | Sprzężenie ON |
 |---|---|---|
 | Godziny śniegu (prawda) | 1216,8 h | 1385,4 h |
-| Godziny wykryte | 22,3 h | 23,9 h |
-| Precision | 0,448 | 0,725 |
+| Godziny wykryte | 22,6 h | 24,7 h |
+| Precision | 0,449 | 0,716 |
 | Recall | **0,008** | **0,013** |
 
 **Potwierdzenie znaleziska z punktu 5, teraz na PRAWDZIWEJ, pełnosezonowej symulacji, nie syntetycznym skoku:** recall jest DRAMATYCZNIE niski w obu przypadkach (0,8% i 1,3%) — estymator wykrywa realny śnieg tylko w drobnym ułamku czasu, w którym on faktycznie jest. Przyczyna identyczna jak w punkcie 5: energia zabrana szynie przez śnieg na tym modelu fizycznym (2,87 kWh na 151 dni = chwilowa moc rzędu dziesiątek W, dokładnie w okolicy znalezionych w punkcie 5 ~40W dla domyślnego `h_rail_contact`) jest głęboko pod podłogą szumu modelu pogody (~300W). **Praktyczny wniosek punktu 6, zgodny z punktem 5:** przy OBECNYCH parametrach fizycznych modelu śniegu estymator Kalmana NIE jest w stanie wiarygodnie wykrywać typowych zdarzeń śniegowych na tej konkretnej szynie/lokalizacji — nie dlatego, że filtr jest zepsuty (23/23 testów matematycznych zielone, precision>0 pokazuje że NIE zgaduje losowo), ale dlatego, że sam sygnał fizyczny jest zbyt słaby względem szumu identyfikacji pogody przy domyślnym `h_rail_contact=0,01`. Gdyby firma dostarczyła realny, zmierzony w terenie współczynnik przewodności kontaktu szyna-śnieg (prawdopodobnie wyższy — metal ma dobre przewodnictwo), amplituda d i wykrywalność wzrosłyby proporcjonalnie (patrz punkt 5, analiza wrażliwości A_eff/h_rail_contact — skalowanie liniowe, nie wymaga przeprojektowania filtru).
@@ -354,5 +354,66 @@ domknij SnowClim, nie buduj nowego · faza opadu z Jenningsa na `opad_mm` · alg
 cd Benchmark_crt/benchmark
 <venv>/python.exe -m pytest -v
 ```
-Oczekiwany wynik: 14 passed.
+Oczekiwany wynik: 23 passed.
+
+---
+
+## 8. PODSUMOWANIE FINALNE (punkt 7/7)
+
+### Co zostało zrobione (skrót dla kogoś, kto nie czyta całego raportu)
+
+Model śniegu (SnowClim) w tym repo był **jednokierunkowy** — szyna grzeje/topi śnieg, ale zabrane ciepło nigdy nie wracało jako chłodzenie szyny. To zadanie: (1) domknęło tę pętlę fizycznie, (2) dołożyło estymator Kalmana (offset-free, na modelu rozszerzonym o stan zakłócenia d), żeby kontroler mógł wykryć "coś chłodzi szynę mocniej niż oczekiwano" BEZ czujnika śniegu, (3) zweryfikowało to na syntetykach i na prawdziwej zimie.
+
+**Wynik końcowy, jednym zdaniem:** mechanizm działa matematycznie poprawnie i jest gotowy do użycia, ale przy OBECNYCH wartościach parametrów fizycznych modelu śniegu (zwłaszcza `h_rail_contact=0,01 kJ/m²/s/°C`, wartość domyślna "do kalibracji w terenie", nigdy niezmierzona na prawdziwym ZNOR3) sygnał zakłócenia (~40-300W) jest zbyt słaby wobec szumu identyfikacji modelu pogody (~300W std), żeby wiarygodnie wykrywać TYPOWE opady śniegu — wiarygodna detekcja zaczyna się dopiero od ~1000W, co odpowiadałoby albo dużo większej powierzchni kontaktu, albo (bardziej prawdopodobne fizycznie) wyższemu, realnie zmierzonemu `h_rail_contact`.
+
+### Lista plików (co robi każdy, w kolejności powstawania)
+
+| Plik | Co robi |
+|---|---|
+| `model_stanowy_szyny.py` | Jeden dyskretny model stanowy całej szyny (5 kanałów), równoważny `symulacja_fizyczna.py` co do bitu (`zgodnosc_z_symulatorem=True`); `rozszerz_o_zaklocenie()` dokłada 6. stan = zakłócenie d. |
+| `testy/jednostkowe/test_model_stanowy.py` | 7 testów równoważności modelu stanowego z symulatorem. |
+| `symulacja_fizyczna.py` (zmiany) | Flaga `SZYNA_SPRZEZENIE_SNIEGU` — domyka pętlę śnieg→HRT (1-krokowe opóźnienie), tylko na kanał HRT. |
+| `Model_sniegu_SnowClim/snowclim_physical_model.py` (zmiany) | Zwraca ciepło pobrane przez śnieg/lód; naprawia podwójne liczenie ciepła i "pył śnieżny" (próg `PROG_SWE_MIN_M`) — oba pod tą samą flagą. |
+| `testy/jednostkowe/test_sprzezenie_sniegu.py` | 7 testów sprzężenia zwrotnego i poprawek. |
+| `estymator_zaklocenia_sniegu.py` | Filtr Kalmana offset-free (`FiltrKalmanaZaklocenia`), baza sucha (mediana krocząca 24h), detektor z histerezą, diagnostyka NIS/Ljung-Box, RTS offline (tylko analiza, nigdy online). |
+| `testy/jednostkowe/test_estymator_zaklocenia.py` | 9 testów matematycznej poprawności filtru na syntetykach. |
+| `kalibracja_estymatora_sniegu.py` | Strojenie Q_d/a_zaniku na realnym logu urządzenia (dane suche, P=0 potwierdzone), wybiera q_d=10000/a=0,995. |
+| `testy_syntetyczne_wrazliwosc_sniegu.py` | Punkt 5: HRT_syn=HRT_pomiar+G_P·d_true na prawdziwym szumie — minimalna wykrywalna amplituda, wrażliwość (mismatch/szum/A_eff/random-walk vs Gauss-Markov). |
+| `test_zima_reprezentatywna_sniegu.py` | Punkt 6: pełna zima Wrocław 2024/2025, `algorytm_z_normy`, sprzężenie OFF vs ON + jakość detekcji na realnym sezonie. |
+| `generuj_wykresy_raportu_sniegu.py` | 2 wykresy diagnostyczne (patrz niżej) z już zapisanych CSV, bez ponownej symulacji. |
+| `RAPORT_snieg_zaklocenie.md` | Ten plik — pełna historia decyzji, założeń, znalezisk i wyników. |
+
+### Wykresy
+
+![d̂ na danych kalibracyjnych](wykresy_raportu_sniegu/kalibracja_d_hat.png)
+
+*Rezydualny cykl dobowy w d̂ (błąd modelu pogody, nie zakłócenie) na danych suchych punktu 4 — pierwsze 10h (transient startowy filtru, szczyt ~15000W) obcięte dla czytelności. Dwa wyraźne piki (22.04, 30.04) to ŚLADY dwóch okien testu skokowego — filtr poprawnie "widzi" prawdziwe grzanie jako coś niemodelowanego w tym kroku, zanim nadąży.*
+
+![RMSE i recall vs amplituda](wykresy_raportu_sniegu/synteza_rmse_recall_vs_amplituda.png)
+
+*Punkt 5: RMSE d̂ ma podłogę ~300W niezależnie od amplitudy zakłócenia (szum modelu pogody, nie błąd filtru); recall detektora przekracza 90% dopiero od ~1000W.*
+
+### Ograniczenia (skonsolidowane z całego raportu)
+
+1. **Model zakłócenia jest skalarny (1 stan)** — random walk/Gauss-Markov nigdy w pełni nie wybieli innowacji na realnych danych pogodowych (Ljung-Box pozostaje wysoki nawet w optimum NIS). Przyczyna: niedoskonałość identyfikacji G_W/G_S, interpolacja nasłonecznienia z siatki 15-min, brak kanału wiatru w modelu szyny (świadome pominięcie całego projektu).
+2. **`h_rail_contact=0,01` nigdy nie zmierzone w terenie** — to JEDYNY parametr decydujący o tym, czy śnieg w ogóle jest wykrywalny tą metodą. Przed wdrożeniem produkcyjnym wymaga pomiaru lub przynajmniej przedziału ufności od firmy.
+3. **`wspolczynnik_slonca` zależy od okna/sezonu** — 1,0 dla danych kalibracyjnych (wiosna, to samo okno co dopasowanie G_S), 0,5 (domyślne) dla ekstrapolacji zimowej. Trzeba o tym pamiętać przy KAŻDYM nowym uruchomieniu estymatora na innych danych — udokumentowane wprost w kodzie i w sekcji 7, ale to łatwy błąd do powtórzenia (złapany raz w punkcie 4).
+4. **`LITERATURA_opoznienia.md` z briefu nie istnieje w tym repo**, liczby (110/142 min) nie zgadzają się z repo (94/584 min) — nierozstrzygnięte, możliwe że brief odnosi się do innego, powiązanego projektu.
+5. **Rozbieżność 7712W / 14000W** (moc identyfikacji vs rozliczenia energii) — świadomie obchodzona (konwersja d→u używa 7712W), nie naprawiona u źródła (unieważniłoby stare wyniki klastra).
+6. **Tylko JEDNA prawdziwa zima** (Wrocław 2024/2025) dostępna do testu punktu 6 — brak możliwości oceny zmienności między sezonami/latami dla TEJ konkretnej lokalizacji (w odróżnieniu od głównego benchmarku algorytmów, który ma 43 lokalizacje × kilka lat).
+7. **d wpływa tylko na HRT, nigdy na CRT** — decyzja uzgodniona z użytkownikiem (CRT jako niezależny świadek pogody), ale oznacza że zakłócenia śniegowe na torze NIEOGRZEWANYM nie są w ogóle modelowane tym mechanizmem.
+
+### Odtworzenie całości jednym poleceniem
+
+```bash
+cd Benchmark_crt/benchmark
+<venv>/python.exe -m pytest -v                                    # 23 passed - poprawność matematyczna
+<venv>/python.exe kalibracja_estymatora_sniegu.py                  # strojenie Q_d/a_zaniku na realnym logu
+<venv>/python.exe testy_syntetyczne_wrazliwosc_sniegu.py           # pkt 5 - wykrywalność + wrażliwość
+SZYNA_SPRZEZENIE_SNIEGU=1 <venv>/python.exe test_zima_reprezentatywna_sniegu.py  # pkt 6 - pełna zima
+<venv>/python.exe generuj_wykresy_raportu_sniegu.py                # wykresy do tego raportu
+```
+Każdy krok zapisuje własny CSV w tym katalogu (`wyniki_*.csv`, nieśledzone w gicie — generowane artefakty, nie źródło prawdy; źródłem prawdy są skrypty + ten raport).
+
+**Zadanie (punkty 1-7 z 7) ZAKOŃCZONE.**
 

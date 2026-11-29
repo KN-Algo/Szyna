@@ -226,9 +226,15 @@ zima Wrocław 2024/2025, `algorytm_z_normy`, sprzężenie OFF vs ON) ZROBIONY -
 POTWIERDZA znalezisko pkt 5 na pełnym sezonie: recall detektora 0,8-1,3%
 (sygnał fizyczny ~40W << szum pogody ~300W), ale sprzężenie zmienia realnie
 dynamikę śniegu (grubość max 6,5mm->28,3mm - samowzmacniająca się pętla
-chłodzenia), bezpieczeństwo (min HRT, floor) niezmienione. Szczegóły w
-RAPORT_snieg_zaklocenie.md sekcja 6. Następny krok: punkt 7 (domknięcie
-raportu finalnego).
+chłodzenia), bezpieczeństwo (min HRT, floor) niezmienione.
+
+**ZADANIE ZAKOŃCZONE (punkty 1-7 z 7, 2026-11-29).** Punkt 7 = finalne
+podsumowanie w RAPORT_snieg_zaklocenie.md sekcja 8 (lista plików, 2 wykresy
+w `wykresy_raportu_sniegu/`, skonsolidowane ograniczenia, odtworzenie jednym
+blokiem poleceń). **23/23 testów pytest zielonych.** Jeśli ktoś wraca do tego
+tematu później (np. żeby podnieść wykrywalność) - zacznij od sekcji 8
+ograniczenie #2 (`h_rail_contact` nigdy niezmierzone w terenie, to JEDYNY
+realny dźwignia na wykrywalność).
 
 **WAŻNE dla innych agentów wchodzących w projekt:** ten branch DODAJE pytest
 (`pytest.ini`, `testy/jednostkowe/`) - pierwsze użycie pytest w tym repo,

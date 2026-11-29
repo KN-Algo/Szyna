@@ -99,8 +99,13 @@ def jakosc_detekcji(df_hist):
     df60['slonce_wejscie'] = wejscie
     df60['moc_u'] = df60['Moc_procent'].to_numpy() / 100.0
 
+    # UWAGA (RAPORT sekcja 7): wspolczynnik_slonca=1.0 jest właściwe TYLKO dla
+    # okna kalibracyjnego (wiosna, na którym dopasowano G_S bez tłumienia) -
+    # dla prawdziwej zimy ze śniegiem używamy domyślnego tłumienia zimowego
+    # (None -> 0,5 z symulacja_fizyczna.WSPOLCZYNNIK_SLONCA_ZIMA), inaczej
+    # powtarzamy DOKŁADNIE błąd znaleziony w punkcie 4 (fałszywy cykl dobowy).
     wynik = uruchom_estymator(df60, DT_ESTYMATORA_S, q_stany=Q_STANY, q_d=Q_D_WYBRANE,
-                               r_hrt=0.0498, a_zaniku=A_ZANIKU_WYBRANE, wspolczynnik_slonca=1.0)
+                               r_hrt=0.0498, a_zaniku=A_ZANIKU_WYBRANE, wspolczynnik_slonca=None)
     okno_bazy = int(round(24 * 3600 / DT_ESTYMATORA_S))
     baza = baza_sucha(wynik['d_hat'].to_numpy(), okno_bazy)
     d_snow = wynik['d_hat'].to_numpy() - baza
