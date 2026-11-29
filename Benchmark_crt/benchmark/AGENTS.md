@@ -221,8 +221,14 @@ szumie + wrażliwość, `testy_syntetyczne_wrazliwosc_sniegu.py`) ZROBIONY:
 minimalna WIARYGODNIE wykrywalna amplituda d ≈1000W (recall>90%), szum modelu
 pogody (~300W std) jest podłogą RMSE niezależnie od amplitudy, realistyczna
 śnieżyca przez SnowClim z domyślnym `h_rail_contact=0,01` daje tylko ~40W
-(niewykrywalne) - szczegóły w RAPORT_snieg_zaklocenie.md sekcja 6. Następny
-krok: punkt 6 (wybór zimy + `algorytm_z_normy` ze sprzężeniem śniegu).
+(niewykrywalne). Punkt 6 (`test_zima_reprezentatywna_sniegu.py`, prawdziwa
+zima Wrocław 2024/2025, `algorytm_z_normy`, sprzężenie OFF vs ON) ZROBIONY -
+POTWIERDZA znalezisko pkt 5 na pełnym sezonie: recall detektora 0,8-1,3%
+(sygnał fizyczny ~40W << szum pogody ~300W), ale sprzężenie zmienia realnie
+dynamikę śniegu (grubość max 6,5mm->28,3mm - samowzmacniająca się pętla
+chłodzenia), bezpieczeństwo (min HRT, floor) niezmienione. Szczegóły w
+RAPORT_snieg_zaklocenie.md sekcja 6. Następny krok: punkt 7 (domknięcie
+raportu finalnego).
 
 **WAŻNE dla innych agentów wchodzących w projekt:** ten branch DODAJE pytest
 (`pytest.ini`, `testy/jednostkowe/`) - pierwsze użycie pytest w tym repo,

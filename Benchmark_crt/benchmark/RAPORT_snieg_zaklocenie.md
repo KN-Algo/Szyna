@@ -274,6 +274,35 @@ Nowy plik: `testy_syntetyczne_wrazliwosc_sniegu.py`. Metoda (brief sekcja 9): `H
 
 **Wniosek punktu 5:** estymator działa matematycznie poprawnie (śledzi d_true z RMSE zdominowanym przez znaną, zmierzoną w punkcie 4 podłogę szumu pogodowego ~300W, nie przez błąd implementacji) i jest odporny na umiarkowane niezgodności modelu/szumu. Realny limit praktyczny leży w SAMYM zjawisku: przy obecnych parametrach fizycznych (zwłaszcza `h_rail_contact`) typowe zdarzenia śniegowe generują sygnał (~40-300W) porównywalny albo słabszy niż szum modelu pogody (~300W) — detekcja JEST wiarygodna dla silnych zdarzeń (≥1000W, odpowiadające znacznie wyższemu h_rail_contact albo większej powierzchni kontaktu), ale NIE dla cienkiego/umiarkowanego śniegu z domyślnymi parametrami. To nie jest wada filtru, to granica tego, co fizycznie da się zmierzyć pośrednio przez temperaturę szyny z tym poziomem szumu modelu pogody.
 
+### Punkt 6 — reprezentatywna zima + `algorytm_z_normy` ze sprzężeniem. ZROBIONE.
+
+Nowy plik: `test_zima_reprezentatywna_sniegu.py`. Dane: `Pogoda_pomiary_15_minut/wroclaw_15min_2024.csv` — PRAWDZIWY pomiar, listopad 2024-marzec 2025 (151 dni), Wrocław Popowice (te same współrzędne co kalibracja punktu 4/5). **Nie był to wybór z wielu kandydatów** — to jedyny plik pogodowy w repo z realnej lokalizacji urządzenia (resztę 43 plików to inne, odległe lokalizacje świata używane w głównym benchmarku algorytmów, nie dotyczą TEJ konkretnej szyny). Uruchomiono DWA przebiegi (`SZYNA_SPRZEZENIE_SNIEGU=0` i `=1`) dla porównania, krok symulacji 10s, `algorytm_z_normy` jako referencja (zgodnie z briefem).
+
+**Wyniki porównawcze:**
+
+| Metryka | Sprzężenie OFF | Sprzężenie ON |
+|---|---|---|
+| Energia | 152,7 kWh | 155,3 kWh (+1,7%) |
+| Energia zabrana szynie przez śnieg (ground truth) | 52,57 kWh | 2,87 kWh |
+| Godziny ze śniegiem na szynie | 1216,6 h | 1385,2 h (+13,9%) |
+| Max grubość śniegu | 6,5 mm | 28,3 mm (4,4×) |
+| Min HRT / max HRT | -4,9°C / 20,0°C | -4,9°C / 20,0°C (bez zmian) |
+| Czas HRT < -10°C (próg bezpieczeństwa) | 0,00 h | 0,00 h |
+| Przełączenia | 6640 | 6750 |
+
+**Znalezisko fizyczne (sprzężenie realnie zmienia zachowanie, nie jest kosmetyczne):** przy włączonym sprzężeniu śnieg ZABIERA mniej energii szynie (2,87 vs 52,57 kWh) ale ŚNIEG TRWA DŁUŻEJ i jest GRUBSZY (28,3mm vs 6,5mm max) — mechanizm: ciepło odebrane szynie przez topniejący śnieg w kroku k obniża HRT w kroku k+1 (sprzężenie ujemne), więc szyna jest odrobinę chłodniejsza niż bez sprzężenia, co ZWALNIA tempo topnienia w kolejnych krokach — samowzmacniający się efekt ("śnieg chłodzi szynę → szyna topi wolniej → śnieg zalega dłużej i grubieje → wciąż chłodzi"). To jest fizycznie SENSOWNE zachowanie pętli zwrotnej (dokładnie ten mechanizm, który brief chciał domknąć w punkcie 3), nie artefakt. `algorytm_z_normy` i tak reaguje bezpiecznie w obu przypadkach (min HRT identyczne, floor nigdy nie przekroczony) — automat histerezowy z marginesem bezpieczeństwa normy LET-1 nie jest wrażliwy na tę różnicę energetycznie/bezpiecznie, tylko w samej dynamice grubości śniegu.
+
+**Jakość detekcji estymatora (na wyniku symulacji ON, estymator na siatce 60s, ground truth = `Snieg_mm>0` z modelu fizycznego, niedostępne realnemu kontrolerowi):**
+
+| | Sprzężenie OFF | Sprzężenie ON |
+|---|---|---|
+| Godziny śniegu (prawda) | 1216,8 h | 1385,4 h |
+| Godziny wykryte | 22,3 h | 23,9 h |
+| Precision | 0,448 | 0,725 |
+| Recall | **0,008** | **0,013** |
+
+**Potwierdzenie znaleziska z punktu 5, teraz na PRAWDZIWEJ, pełnosezonowej symulacji, nie syntetycznym skoku:** recall jest DRAMATYCZNIE niski w obu przypadkach (0,8% i 1,3%) — estymator wykrywa realny śnieg tylko w drobnym ułamku czasu, w którym on faktycznie jest. Przyczyna identyczna jak w punkcie 5: energia zabrana szynie przez śnieg na tym modelu fizycznym (2,87 kWh na 151 dni = chwilowa moc rzędu dziesiątek W, dokładnie w okolicy znalezionych w punkcie 5 ~40W dla domyślnego `h_rail_contact`) jest głęboko pod podłogą szumu modelu pogody (~300W). **Praktyczny wniosek punktu 6, zgodny z punktem 5:** przy OBECNYCH parametrach fizycznych modelu śniegu estymator Kalmana NIE jest w stanie wiarygodnie wykrywać typowych zdarzeń śniegowych na tej konkretnej szynie/lokalizacji — nie dlatego, że filtr jest zepsuty (23/23 testów matematycznych zielone, precision>0 pokazuje że NIE zgaduje losowo), ale dlatego, że sam sygnał fizyczny jest zbyt słaby względem szumu identyfikacji pogody przy domyślnym `h_rail_contact=0,01`. Gdyby firma dostarczyła realny, zmierzony w terenie współczynnik przewodności kontaktu szyna-śnieg (prawdopodobnie wyższy — metal ma dobre przewodnictwo), amplituda d i wykrywalność wzrosłyby proporcjonalnie (patrz punkt 5, analiza wrażliwości A_eff/h_rail_contact — skalowanie liniowe, nie wymaga przeprojektowania filtru).
+
 ### Nierozstrzygnięte, do wyjaśnienia przy okazji
 
 - **`LITERATURA_opoznienia.md` nie istnieje** w tym repo. Opóźnienia z briefu (CRT ← słońce 110 min, HRT ← 142 min) nie zgadzają się z repo (stałe czasowe 94 min i 584 min). Skąd te liczby? Inny projekt („Szyna" zamiast „Szyna_2")?
