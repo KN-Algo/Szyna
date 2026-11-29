@@ -1,6 +1,6 @@
 # Śnieg jako niemierzone zakłócenie — raport
 
-Status: **punkt kontrolny 3 z 7 zrobiony** (domknięcie pętli śnieg → szyna). Gałąź `snieg-zaklocenie`.
+Status: **punkt kontrolny 4 z 7 zrobiony** (estymator Kalmana + kalibracja na danych suchych). Gałąź `snieg-zaklocenie`.
 
 > **GDZIE SKOŃCZYŁEM — czytaj sekcję 6 na końcu pliku. Sekcja 7 to pełna, aktualna KONFIGURACJA (wszystkie stałe i flagi) do szybkiego odtworzenia.**
 
@@ -227,7 +227,23 @@ Konkretnie do zrobienia (brief, sekcja 4 i 9):
 5. Detektor zdarzenia śnieżnego (próg + histereza albo CUSUM, próg z kwantyla bazy suchej).
 6. Estymator ma działać PRZYCZYNOWO (online) — RTS tylko jako narzędzie analizy, osobno oznaczone.
 
-Dalej: punkt 5 (testy syntetyczne na prawdziwym szumie + wrażliwość), 6 (wybór zimy + `algorytm_z_normy`), 7 (ten raport, dopisać resztę).
+**Punkt 4 — estymator Kalmana. W TOKU, zatrzymany na decyzji użytkownika (patrz niżej).**
+
+Nowe pliki: `estymator_zaklocenia_sniegu.py` (filtr Kalmana na `model_stanowy_szyny.rozszerz_o_zaklocenie()`, strojenie siatki Q_d/a_zaniku przez NIS+Ljung-Box, baza sucha jako mediana krocząca przyczynowa, detektor progowy z histerezą, RTS offline jako osobne narzędzie analizy — WYRAŹNIE oznaczone, nieużywane online), `kalibracja_estymatora_sniegu.py` (uruchamia wszystko na realnym logu urządzenia + prawdziwych danych słonecznych z tego samego okna), `testy/jednostkowe/test_estymator_zaklocenia.py` (9 testów matematycznej poprawności na danych syntetycznych — wszystkie zielone, **23/23 testów w całym pakiecie**).
+
+**Znalezisko nr 2 (znalezione i naprawione w trakcie):** pierwsza kalibracja na realnym logu dała absurdalne liczby — NIS=7,5 (oczekiwane ~1), Ljung-Box=180 274 (oczekiwane rzędu dziesiątek), i d̂ z silnym, fałszywym cyklem dobowym (54 W w nocy → 478 W po południu). Przyczyna: skrypt kalibracji nie przekazywał `wspolczynnik_slonca` do modelu, więc użyło domyślnego zimowego tłumienia 0,5 z `symulacja_fizyczna.py` — ALE to tłumienie jest zasadne TYLKO przy ekstrapolacji na zimę ze śniegiem; dane kalibracyjne (Wrocław, 15.04–06.05.2026) to dokładnie TEN SAM zakres, na którym `dopasowanie_nasloneczenia.py` w ogóle dopasowało G_S — bez żadnego tłumienia. Model systematycznie niedoszacowywał nasłonecznienia o połowę, a filtr tłumaczył tę różnicę jako fałszywe, silnie dobowe zakłócenie. Naprawione: `wspolczynnik_slonca=1.0` jawnie w skrypcie kalibracji (parametr dociągnięty przez cały stos funkcji w `estymator_zaklocenia_sniegu.py`).
+
+**Po naprawie: wyraźna poprawa.** Na rozszerzonej siatce (na życzenie użytkownika — "rozszerz, zobacz czy to plateau") znaleziono WYRAŹNE, WEWNĘTRZNE optimum, nie artefakt brzegu: q_d=100→NIS=4,61, q_d=1000→2,57, **q_d=10000→NIS=1,14** (blisko idealnego 1,0), q_d=100000→NIS=0,36 (już PRZESTRZELONE poniżej 1 — filtr zbyt luźno ufa modelowi, d zaczyna śledzić sam szum pomiaru zamiast rzeczywistego zakłócenia). **Wybrane finalnie: q_d=10000, a_zaniku=0,995.**
+
+Ljung-Box w tym punkcie = 21 253 — dalej daleko od idealnej bieli (oczekiwane rzędu dziesiątek przy 10 opóźnieniach), ale ponad 2× niżej niż przy q_d=1000 (52 042) i konsekwentnie malejące w stronę optimum NIS, nie przypadkowe. Cykl dobowy d̂ pozostaje (-63 W o 3:00 → +245 W o 8:00 → +203 W o 13:00), mniejszy niż przed naprawą błędu słońca, ale nie zniknął całkowicie.
+
+Baza sucha (mediana krocząca 24h, przyczynowa) działa poprawnie: d̂_snow ma średnią -1,2 W (praktycznie zero, zgodnie z konstrukcją), odchylenie std 298,2 W. Próg detektora z kwantyla 99% = 792 W, fałszywy alarm na danych suchych = 1,25% czasu (blisko oczekiwanego ~1% — próg działa sensownie).
+
+**Interpretacja (niezmieniona po rozszerzeniu siatki):** prosty, skalarny model zakłócenia (błądzenie losowe/Gaussa-Markowa) nigdy w pełni nie wybieli innowacji na realnych danych pogodowych — rezydualna struktura to prawdopodobnie niedoskonałość identyfikacji G_W/G_S, niedokładność interpolacji nasłonecznienia z siatki 15-minutowej Open-Meteo, i/lub brak kanału wiatru w modelu szyny (świadomie pominięty w całym projekcie). To NIE jest błąd implementacji filtru (9 testów matematycznej poprawności na syntetykach jest czystych) — to granica tego, co prosty model offset-free osiąga na niedoskonałych danych pogodowych. **Ważna konsekwencja praktyczna:** odchylenie std bazy suchej (298 W) jest tego samego rzędu wielkości co realistyczne osłabienie HRT przez cienki/umiarkowany śnieg (wcześniejsze oszacowanie w rozmowie: ~100–300 W) — słabe zdarzenia śnieżne mogą być trudne do pewnego odróżnienia od szumu modelu pogodowego. To ma być wprost zweryfikowane w punkcie 5 (testy syntetyczne: minimalna wykrywalna amplituda d).
+
+**Punkt 4 uznany za zamknięty na tym poziomie dokładności** — decyzja użytkownika (rozszerzenie siatki) dała jasną odpowiedź (jest wewnętrzne optimum, nie plateau w nieskończoność), dalsze dokręcanie samego Q_d nie poprawi już struktury rezydualnej, która ma inne źródło (jakość danych pogodowych, nie dobór Q).
+
+Dalej: punkt 5 (testy syntetyczne na prawdziwym szumie + wrażliwość — W TYM minimalna wykrywalna amplituda d, patrz akapit wyżej), 6 (wybór zimy + `algorytm_z_normy`), 7 (ten raport, dopisać resztę).
 
 ### Nierozstrzygnięte, do wyjaśnienia przy okazji
 
@@ -261,6 +277,19 @@ Włącza RAZEM: (1) sprzężenie zwrotne śnieg→HRT, (2) naprawę podwójnego 
 
 **Decyzje projektowe (sekcja 5) w jednym zdaniu każda:**
 domknij SnowClim, nie buduj nowego · faza opadu z Jenningsa na `opad_mm` · algorytm z normy = tylko `algorytm_z_normy` · P=0 poza oknami testu POTWIERDZONE przez użytkownika · A_c=0,8 m² · moc odniesienia=7712 W (nie 14 kW) · d wpływa TYLKO na HRT, nie CRT · pytest dla nowych testów, nastawiony na łapanie błędów nie formalność.
+
+**Parametry estymatora Kalmana (punkt 4), wyznaczone kalibracją na realnym logu (Wrocław, 15.04–06.05.2026, dt=60s):**
+| Parametr | Wartość | Skąd |
+|---|---|---|
+| `R_HRT` | 0,0498 °C² (std 0,223 °C) | metoda pierwszych różnic, dane poza oknami testu |
+| `R_CRT` | 0,0056 °C² (std 0,075 °C) | j.w. |
+| `q_stany` | 1e-6 (wspólne dla 5 stanów fizycznych) | ustalone, nie strojone osobno |
+| `q_d` | **10000** | grid search, NIS=1,14 (najbliżej 1,0 z przeszukanych) |
+| `a_zaniku` | **0,995** (Gauss-Markov, nie czyste błądzenie losowe) | j.w. |
+| `wspolczynnik_slonca` | **1,0** dla danych Wrocław wiosna (NIE domyślne 0,5!) | to te same dane, na których dopasowano G_S bez tłumienia |
+| Próg detektora | 792 W (kwantyl 99% \|d̂_snow\| na bazie suchej) | fałszywy alarm na bazie suchej = 1,25% czasu |
+
+⚠️ **Jeśli ktoś uruchamia `estymator_zaklocenia_sniegu.py` na INNYCH danych niż ten log (np. w scenariuszu zimowym punktu 6) — `wspolczynnik_slonca=1.0` jest WŁAŚCIWE TYLKO dla tego konkretnego okna/lokalizacji. Dla prawdziwej zimy ze śniegiem użyć domyślnego (None → 0,5 z `symulacja_fizyczna.py`) albo przemyśleć na nowo.**
 
 **Jak szybko sprawdzić, że wszystko nadal działa** (po odtworzeniu venv):
 ```

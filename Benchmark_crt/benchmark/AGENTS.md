@@ -208,13 +208,16 @@ zimowy). **Pełny, aktualny stan, decyzje i następne kroki: patrz
 bieżący) i sekcja 7 "KONFIGURACJA" (wszystkie stałe/flagi do odtworzenia) -
 ten plik NIE duplikuje tamtej treści, tylko wskazuje gdzie jest.**
 
-Skrót dla orientacji: punkty 1-3 z 7 zrobione (przegląd repo, model stanowy
+Skrót dla orientacji: punkty 1-4 z 7 zrobione (przegląd repo, model stanowy
 szyny + testy równoważności w `model_stanowy_szyny.py`/
 `testy/jednostkowe/test_model_stanowy.py`, domknięcie pętli śnieg→HRT w
 `symulacja_fizyczna.py`/`Model_sniegu_SnowClim/snowclim_physical_model.py` +
-`testy/jednostkowe/test_sprzezenie_sniegu.py`). Nowa flaga
-`SZYNA_SPRZEZENIE_SNIEGU` (domyślnie wyłączona = stare zachowanie). 14/14
-testów pytest zielonych. Następny krok: estymator Kalmana (punkt 4).
+`testy/jednostkowe/test_sprzezenie_sniegu.py`, filtr Kalmana offset-free w
+`estymator_zaklocenia_sniegu.py` + kalibracja na realnym logu urządzenia w
+`kalibracja_estymatora_sniegu.py` + `testy/jednostkowe/test_estymator_zaklocenia.py`).
+Nowa flaga `SZYNA_SPRZEZENIE_SNIEGU` (domyślnie wyłączona = stare zachowanie).
+**23/23 testów pytest zielonych.** Następny krok: testy syntetyczne na
+prawdziwym szumie + wrażliwość (punkt 5).
 
 **WAŻNE dla innych agentów wchodzących w projekt:** ten branch DODAJE pytest
 (`pytest.ini`, `testy/jednostkowe/`) - pierwsze użycie pytest w tym repo,
