@@ -22,7 +22,7 @@ arkuszu → skąd):
 | B Interwał | j.w. | `60min`/`15min` - natywny krok źródłowego pliku pogodowego |
 | C Rok | j.w. | rok z nazwy pliku |
 | D Algorytm | `NAZWY_ALGORYTMOW[df['name']]` | czytelna nazwa algorytmu (mapowanie klucz→etykieta z `Algorytmy/rejestr_algorytmow.py`) |
-| E Energia (kWh) | `stats['energia_kwh']` z `symulacja_fizyczna.uruchom_kontroler` | `Σ (moc_% / 100) × 14 kW × (dt / 3600)` po WSZYSTKICH krokach symulacji (`Energia_kWh_1s` zsumowana) |
+| E Energia (kWh) | `stats['energia_kwh']` z `symulacja_fizyczna.uruchom_kontroler` | `Σ (moc_% / 100) × 7,712 kW × (dt / 3600)` po WSZYSTKICH krokach symulacji (`Energia_kWh_1s` zsumowana; do 2026-12-04 było 14 kW - wyniki sprzed tej daty ×0,5509) |
 | F Przełączenia | `stats['przelaczenia']` | licznik zmian znaku mocy (0↔>0) między kolejnymi krokami - detekcja zbocza, NIE suma kroków w stanie ON |
 | G Max śnieg (mm) | `stats['max_snieg_mm']` | maksimum PRAWDZIWEJ (fizycznej) grubości śniegu w całym przebiegu (`SnowClimPhysicalModel`), niezależnie od tego, co widział kontroler |
 | H Max HRT (°C) | `stats['max_hrt']` | maksimum rzeczywistej temperatury szyny ogrzewanej |

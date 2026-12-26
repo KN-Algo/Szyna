@@ -298,8 +298,8 @@ Sterownik może dodatkowo dostać **zafałszowane** odczyty (`fault_injector`: b
 rozłączenie czujnika), a fizyka nadal liczy z prawdziwych wartości. To tak jak w realnej
 awarii czujnika: rzeczywistość dalej się dzieje, sterownik o niej nie wie.
 
-Moc na wyjściu jest przeliczana na energię: `E = (moc_% / 100) · 14 kW · dt / 3600` [kWh],
-przy znamionowej mocy grzałki 14 kW.
+Moc na wyjściu jest przeliczana na energię: `E = (moc_% / 100) · 7,712 kW · dt / 3600` [kWh],
+przy ZMIERZONEJ mocy urządzenia 7,712 kW (PWRL1+PWRL2 w testach skokowych; do 2026-12-04 było 14 kW znamionowe - stare wyniki energii ×0,5509).
 
 ---
 

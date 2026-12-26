@@ -252,6 +252,75 @@ patrz sekcja "Środowisko" w `RAPORT_snieg_zaklocenie.md`.
 
 ## Status / co jest zrobione
 
+- [x] **Ocena RLS + nowy model E uczony RLS (2026-12-12)** - stary `model_obiektu_rls.py` (jeden RLS a,b,c) daje
+      K = a/b 100-2000 zamiast ~47 °C (a nie uczy się bez grzania, b uczy się z pogody / spada do 0): predykcja HRT z
+      grzaniem gorsza niż ze stałymi priorami (RMSE 2 h: dane 55 °C, symulacja 24 °C), korekta stale 1,0 (sym.) / 2,0
+      (dane). Nowy `Algorytmy/model_obiektu_rls_e.py` = model E z projektu `D:\Pulpit\Szyna` (17_model_rls.py): dwa RLS
+      (pogoda poza oknem grzania λ=0,999; grzanie c0,K w oknie λ=1), filtry τ 130/10/40 min, okno = moc>0 lub ≤4 h po;
+      start K0 = ADRC_FALLBACK_K/7,712; grzanie uczy się po dobie pogody LUB po dobie od startu (bez tej furtki w
+      Suwałkach okno = 100% czasu i model nie uczył się nic). Nowy algorytm
+      `fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie` (rejestr + Excel + notatka). Symulator: nowe pole
+      wiersza `GHI_PRZYBLIZONE_W_M2` = 490·S + 363·sin(wys.) (dopasowane do Open-Meteo, R²=0,75) - czyta je tylko ten
+      algorytm. Wyniki (30 najzimniejszych dni): K nauczone 6,16-6,17 °C/kW vs prawda 6,12; RMSE predykcji 2 h z
+      grzaniem 0,24 (Wrocław) / 1,9 (Suwałki) vs stary 24 / 6,7; energia +8% / +16%, kara bezpieczeństwa -10% / -19%,
+      przeszukiwanie blokuje 17% / 1% kroków need_heat (stary 53% / 44%). Na prawdziwym logu K = 5,74 °C/kW.
+      Skrypty: `testy/ocena_rls_symulacja.py`, `testy/ocena_rls_e_symulacja.py`, `wyniki/ocena_rls/`,
+      `Identyfikacja/Identyfikacja/ocena_rls[_e]_dane_rzeczywiste.py`. Cluster NIE uruchomiony.
+      **2026-12-13: wariant z modelem C** (HRT ze stałym opóźnieniem GHI, z `D:\Pulpit\Szyna`): `model_obiektu_rls_c.py`
+      (HRT = c + α·AT_lp + β·GHI_lp(t−25 min)/100 [+ c0 + K·P_f], filtr 60 min, start α=1) + algorytm
+      `fuzzy_ryzyko_najbardziej_agresywny_rls_c_przeszukiwanie` (podklasa E, `MODEL_KLASA`). Klasa E uogólniona
+      (`THETA0_POGODA`, `_pogoda_z_bloku`, `regresory_serii`, `theta()`). Wyniki: K 6,05 (Wrocław) / 6,32 (Suwałki) vs
+      prawda 6,12; na logu K = 6,0 °C/kW, α ≈ 0,96-1,0. Predykcja HRT w symulacji: C lepszy od E (RMSE 0,1-0,2 vs
+      0,3-0,4 °C Wrocław; 1,14 vs 1,25 Suwałki); na logu bez grzania E lepszy (1,0 vs 1,3 °C), z grzaniem podobnie.
+      Energia/kara C ≈ E (26 kWh / 85,5 tys.; 1532 kWh / 3,50 mln).
+      **2026-12-14: przeszukiwanie z predykcji modelu + naprawa identyfikacji w pętli.** Nowe algorytmy
+      `..._rls_e_przeszukiwanie_model` / `..._rls_c_przeszukiwanie_model` (`funkcja_fuzzy_ryzyko_najbardziej_agresywny_
+      rls_przeszukiwanie_model.py`, flaga `PRZESZUKIWANIE_Z_MODELU`): moment startu wybierany na predykcji HRT samego
+      modelu E/C (`predyktor()`, bias offset-free, AT z Kalmana, GHI stałe; `wybierz_moment_zalaczenia_z_modelu` w
+      `przeszukiwanie_momentu_zalaczenia.py`, ten sam koszt co FOPDT). W pętli zamkniętej RLS grzania uczył się K<0
+      (grzanie włączane dokładnie wtedy, gdy pogoda niedoszacowuje chłodzenia) -> w `model_obiektu_rls_e.py`: uczenie
+      grzania tylko przy P_f >= 0,3 kW (1 kW blokował całe uczenie we Wrocławiu) + projekcja K do [0,5; 2]·K0 Z
+      PRZENIESIENIEM różnicy do c0 (samo obcięcie K rozpędzało c0 do 1e10 w Suwałkach). Wyniki 30 dni (stary/E/C/
+      E_model/C_model), `testy/podsumowanie_ocena_rls.py` -> `wyniki/ocena_rls/podsumowanie_sterowanie.csv`: predyktor z
+      modelu dużo dokładniejszy niż FOPDT (RMSE 2 h z grzaniem Suwałki 0,34-0,50 vs 1,9-2,2 °C), ale wpływ na
+      sterowanie mały: kara Wrocław -0,8..-2,8%, Suwałki/Abisko ~0; blokady need_heat niższe (Wrocław E 20->11%).
+      Energia bez zmian. Stałe GHI w horyzoncie kosztuje <=0,02 °C RMSE. Na logu K = 5,5 (E) / 5,75 (C) °C/kW.
+      **2026-12-20: bliźniak CRT = model E z `D:\Pulpit\Szyna` + RLS** (`Algorytmy/model_obiektu_crt_e.py`, algorytm
+      `fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt`; pierwsza próba `model_obiektu_crt_rls.py`
+      zostaje jako porównanie). GHI w horyzoncie z geometrii słońca: symulator podaje w wierszu `SLONCE_FRAKCJA`
+      i `SIN_WYS_SLONCA_PROGNOZA` (8 x 15 min, astronomia; czyta tylko ten algorytm). Prawdziwy log
+      (`Identyfikacja/Identyfikacja/ocena_blizniaka_crt_rls.py`): prognoza CRT 2 h 4,45 -> 2,67 °C (stary bliźniak bez
+      słońca, bias -2,4). W symulatorze bez efektu (kara ±0,1 %), bo obiekt CRT w symulatorze = G_W, czyli stary
+      bliźniak jest tam strukturalnie idealny. Notatka do rozdziału: `notatki/rozdzial_funkcja_ryzyka_modele.md`.
+      **2026-12-20: uczone człony zjawisk** (`Algorytmy/model_obiektu_rls_e_zjawiska.py`, algorytm
+      `..._model_crt_zjawiska`): śnieg/deszcz/lód – opóźnienie (bank kandydatów), dK, offset; przeszukiwanie
+      (start, stop) ze stałym celem. Test syntetyczny `testy/test_zjawiska_synteza.py` (odzyskuje prawdę), pętla
+      `wyniki/zjawiska/` (+ `testy/podsumowanie_zjawiska.py`): kara Wrocław -1,7 % ze śniegiem fizycznym, Suwałki/
+      Abisko ~0, min HRT lepsze; człony uczą się efektu śniegu tylko gdy jest w symulatorze. Szczegóły i otwarte
+      sprawy (próg opadu 0,36 mm/h pomija ~90 % śniegu): `notatki/algorytmy/zjawiska_postep_2026-12-20.md`.
+
+- [x] **G_HC wyliczone z danych + współczynnik zimowy słońca wyliczony + błąd znaku w logu (2026-12-03)** - NIC z tego
+      NIE jest jeszcze w `symulacja_fizyczna.py` (czeka na decyzję użytkownika, zmienia fizykę wszystkich przebiegów).
+      (1) **Błąd znaku w logu urządzenia** (`algo (4).log`): przy SPADKU temperatury przez 0 °C wartości -0,1...-0,9 są
+      zapisane BEZ minusa (0,0 -> 0,1 ... 0,9 -> skok na -1,0); przy wzroście zapisane poprawnie (znak "zatrzaskiwany"
+      przy -1,0, zwalniany przy 0,0). CRT 22/27/30.04, HRT 30.04, AT 27/30.04. Korekta:
+      `Identyfikacja/Identyfikacja/korekta_znaku_logu.py`. Do sprawdzenia: czy sterownik używa tych samych wartości.
+      **Poprawiona kopia logu:** `algo (4)_korekta_znaku.log` (`zapisz_log_z_korekta_znaku.py`, surowy log nietknięty) -
+      `identyfikacja_miso.LOG_PATH` i wszystkie skrypty identyfikacji (+ `kalibracja_estymatora_sniegu.py`) czytają już
+      ją. Cała identyfikacja przeliczona ponownie: najlepsze struktury bez zmian, parametry zmieniają się < 0,5%
+      (stałe symulatora zostawione). T_HC = 4 h to ZAŁOŻENIE, nie wynik korelacji; korelacja przesunięta
+      (`korelacja_przesunieta_ghc.py`) pokazuje, że T_HC jest niewyznaczalne z 2 testów 80-min (0,5-8 h nieodrzucone),
+      wyklucza tylko szybkie sprzężenie (T <= 1 h) przy założonym K.
+      (2) **G_HC** (`Identyfikacja/Identyfikacja/identyfikacja_ghc.py`): łączne LS wszystkich kanałów + test placebo
+      (ten sam impuls 06:40-08:00 na 18 porankach bez grzania). Identyfikowalny jest TYLKO przyrost CRT w ~80 min grzania:
+      +0,73 °C (95% CI -1,08...+2,54; założenie dawało +1,35). Przy T=4 h -> K_HC=2,55 °C (było 4,72). Łączne LS bez
+      lokalnego offsetu daje ujemne K (artefakt porannych błędów modelu) - nie używać go do G_HC. Słońce stabilne:
+      CRT Ks 12,9 °C/94 min, HRT 9,7 °C/581 min (jak w symulatorze).
+      (3) **Współczynnik zimowy słońca** (`wyznacz_wspolczynnik_slonca_zima.py`): w(t)=(1-albedo_SnowClim)/(1-0,25),
+      ważony słońcem, szyna nieogrzewana: Wrocław 2024/25 1,00, Suwałki 0,88, Sapporo 0,95, Tromsø 0,74, Murmańsk 0,64,
+      Norylsk 0,97 - założone 0,5 jest poniżej WSZYSTKICH (konserwatywne, zgodnie z intencją). Wyniki/wykresy (EN):
+      `Identyfikacja/wyniki_identyfikacja/ghc_identification_*`, `winter_solar_factor*`, `model_transfer_functions.tex`.
+
 - [x] **Nasłonecznienie w fizyce obiektu (Benchmark_crt, 2026-09-28)** - trzeci składnik temperatury OBU szyn:
       `HRT = G_W(AT) + G_S,HRT(słońce) + G_H(moc)`, `CRT = G_W(AT) + G_S,CRT(słońce) + G_HC(moc)`. Wejście słońca = średni ułamek
       godzinowy `naslonecznienie_sekundy / krok` (w środku przedziału, interpolacja liniowa) x sin(wysokość słońca) - moduł
@@ -1079,6 +1148,61 @@ zepsuło:
 
 ## Rzeczy do pamiętania / pułapki
 
+- **Godzinowa korekta prognozy AT - DOMYŚLNIE WŁĄCZONA (od 2026-12-22)** - `Algorytmy/korekta_godzinowa_at.py`,
+  flaga `rdzen_kontrolera.AT_KOREKTA_GODZ` (env `SZYNA_AT_KOREKTA_GODZ`, 0 = czysty Kalman). Prognoza Kalmana AT
+  ważona per godzina doby i krok horyzontu (AT = poziom + w·(j+1)·trend + c, RLS λ 0,975, uczone z czujnika AT).
+  Zmienia wyniki WSZYSTKICH algorytmów korzystających z `temperature_prediction()` - wyniki sprzed tej daty są bez
+  korekty. Ocena: `Identyfikacja/Identyfikacja/ocena_korekta_godzinowa_at.py` (RMSE AT 2 h -21..-51 %); symulacja
+  sezonowa 3 lok. bez zmian kary/energii (±0,5 %).
+- **Model HRT ze stygnięciem w dwóch członach - ODRZUCONY 2026-12-23 (decyzja użytkownika: +2-4 % energii w symulacji), kod zostaje za flagą, domyślnie WYŁĄCZONY** -
+  `Algorytmy/model_obiektu_rls_e_stygniecie.py` (grzanie = K_s·P_s + K_w·P_w, bez okna 4 h i c0, autotest online
+  przy pierwszym załączeniu na HRT − pogoda, potem RLS jednego mnożnika) + `model_obiektu_rls_e_zjawiska_stygniecie.py`
+  (to samo + człony zjawisk). Włącza env `SZYNA_HRT_STYGNIECIE=1` w `..._kosztcrt` (wariant `styg` w
+  `wyniki/zjawiska/uruchom_tylko_crt.sh`). Log: RMSE 2 h przy grzaniu 2,91 -> 1,96 °C
+  (`Identyfikacja/Identyfikacja/ocena_stygniecie_hrt.py`). Sezon (vs `godz`, kara A): Wrocław -0,7 % / energia +2,7 %,
+  Suwałki -0,4 % / +3,5 %, Abisko -0,5 % / +2,3 % - symulator ma grzanie z jedną stałą czasową (brak wolnego członu).
+  Skrypty oceny w `Identyfikacja/` i sekcja LaTeX wróciły do modelu E (env `SZYNA_HRT_STYGNIECIE=1` -> nowy model).
+- **Nowe domyślne `..._kosztcrt` od 2026-12-23 (decyzja użytkownika po teście nocnym): w_C = 90 + `SZYNA_CRT_MROZ_TRYB=plan`**
+  (wariant `m1wc90` / `nowe_domyslne` w `wyniki/zjawiska/uruchom_tylko_crt.sh`). Tryb `plan`: w suchym mrozie (powód
+  'ochrona CRT < -10' / 'suchy mróz', bez opadu) funkcja ryzyka NIE wymusza grzania - decyduje sam koszt CRT (bez członu
+  HRT); ochrona szyny grzanej przy HRT <= -8 °C zostaje. Sezon, 7 lokalizacji, vs poprzednie domyślne (`godz`: w_C 75,
+  tryb `norma`): energia -3,2..-17 %, kara A -6,2..+0,31 % (kryterium użytkownika: energia w dół i kara A <= +1 % w
+  KAŻDEJ lokalizacji - spełnione 7/7). Skutek uboczny: min HRT w sezonie -8,0 °C zamiast ok. -6 °C.
+  Odrzucone w tym samym teście: `m1plan` (w_C 75, Sapporo +1,16 %), `stygfix`/`sfwc90` (z modelem stygnięcia - 7/7 przy
+  w_C 90, ale 1,3-2,7 pp mniej oszczędności), samouczące się w_C (`SZYNA_CRT_WC_ADAPT=1`, Kraków +26 % kary), sam
+  przesiew w_C 60/90. `uruchom_tylko_crt.sh` wymusza teraz `SZYNA_CRT_MROZ_TRYB=norma` dla starych wariantów.
+  Zestawienie: `wyniki/zjawiska/zestawienie_nocne.py [warianty]`; `testy/porownanie_z_norma.py` wypisuje też energię
+  wg powodu grzania.
+- **Norma vs obecny algorytm, pełny sezon (przygotowane 2026-12-23, uruchamia użytkownik)** -
+  `wyniki/norma_vs_obecny/uruchom.py` (domyślnie 5 nowych lokalizacji: Garmisch-P., Östersund, Rovaniemi, Quebec
+  City, Harbin; `--lok`, `--rownolegle`, `--tylko-raport`, `--test`), pasek postępu, wznawianie; na końcu
+  `raport.py` -> `raport/` (wykresy EN + `norma_vs_obecny.xlsx`). Warunki jak `uruchom_tylko_crt.sh`, obecny
+  algorytm na ustawieniach domyślnych. `testy/porownanie_z_norma.py`: nowe env `SZYNA_POSTEP=1` (pasek w logu) i
+  `SZYNA_ZAPIS_HIST=<plik.csv>` (przebieg 15 min); bez nich zachowanie bez zmian.
+- **Licznik śniegu 'rosa' + kończenie grzania przed ociepleniem - flagi, domyślnie WYŁĄCZONE (2026-12-24)**
+  - `SZYNA_SNIEG_PADA_CHMURY=1` (symulator, `snowclim_physical_model.pada_chmury`): opad w nocy = pełne zachmurzenie.
+    Bez tego noc brała zachmurzenie z ostatniej godziny dnia i śnieg padał przy czystym niebie (sztuczne zaspy, norma w
+    Quebecu 36 mm; z flagą najwyżej 2 mm na HRT w 5 lokalizacjach). Porównywać tylko przebiegi z tą samą wartością flagi.
+  - `SZYNA_SNIEG_OTOCZENIE=rosa` (sterownik `_kosztcrt`): bilans licznika z temperaturą powierzchni śniegu z punktu rosy.
+    Stary licznik w silnym mrozie widział śnieg, którego nie było. Ta sama parametryzacja co w symulatorze - wymaga
+    potwierdzenia na prawdziwym śniegu.
+  - `SZYNA_CRT_OGON_BUDZET=0.01` (`SZYNA_CRT_OGON_PROG`, domyślnie 0.6): rezygnacja z grzania przeciw suchemu mrozowi, gdy
+    mniej niż 60 % ciepła trafi w CRT < -10 °C; stratę liczy z mierzonego CRT i trzyma <= 1 % zebranej kary CRT.
+  - Sezon, 5 lokalizacji, śnieg poprawiony (suma; energia / kara A względem normy): obecny +1,4 / -5,2 %; 'rosa'
+    -2,1 / -4,2 %; 'rosa' + ogon -3,5 / -3,7 % (kara A niższa od normy i energia niższa w 5/5). Względem obecnego Rovaniemi:
+    energia -7,9 %, kara A +3,0 % (ponad kryterium +1 %). Kara CRT ze śniegiem na CRT w Quebecu ok. +5,6 % we wszystkich.
+  - Uruchomienie: `wyniki/norma_vs_obecny/uruchom_warianty.py "norma_ch obecny_ch rosa_ch ogon_ch"`, tabela:
+    `zestawienie_warianty.py norma_ch obecny_ch rosa_ch ogon_ch`.
+- **Tłumiony trend Kalmana AT - opcja WYŁĄCZONA (2026-12-22)** - `rdzen_kontrolera.KALMAN_PHI_AT`
+  (env `SZYNA_KALMAN_PHI`, domyślnie 1 = trend liniowy jak dawniej). φ = 0,85 poprawia prognozę AT na
+  prawdziwym logu, ale w symulacji sezonowej nic nie zmienia (<=1,7 %) - użytkownik zdecydował nie dodawać.
+- **Moc do rozliczenia energii = ZMIERZONA 7,712 kW (od 2026-12-04, decyzja
+  użytkownika)** - `MOC_ZAMIANOWA_GRZALKI_KW` w `symulacja_fizyczna*.py` (oba
+  foldery Benchmark i Benchmark_crt). Wcześniej 14 kW (znamionowe). WSZYSTKIE
+  liczby energii [kWh] sprzed tej daty (wyniki klastra, Excele, liczby w tym
+  pliku) są w starej skali - przeliczenie: × 7,712/14 = 0,5509 (energia jest
+  liniowa w tej stałej, rankingi i różnice % bez zmian). Nie przeliczano
+  istniejących plików wyników.
 - `norma_pid` i `fuzzy_normy_*` DZIEDZICZĄ `KontrolerBazowy` (przez
   `KontrolerNormyCiaglaBazowy`), więc AKUMULUJĄ historię czujników (pamięć
   O(min(krok,43200))), mimo że nigdy nie korzystają z prognozy Kalmana ani
