@@ -37,6 +37,18 @@ STEP_SECONDS = STEP_MINUTES * 60  # Szerokość okna resamplingu [s], do szybkie
 NANOS_PER_BIN = STEP_SECONDS * 1_000_000_000  # Szerokość binu w nanosekundach (Timestamp.value).
 HORIZON_STEPS = 8             # Liczba próbek w horyzoncie prognozy (8 próbek * 15 min = 2 godziny).
 MAX_ROLLING_HISTORY = 36      # Maksymalna liczba punktów historii brana pod uwagę przez model.
+# TREND TŁUMIONY w prognozie POWIETRZA (opcja, DOMYŚLNIE WYŁĄCZONA): AT[k+j] = poziom + trend·(φ + ... + φ^j).
+# Na prawdziwym logu φ = 0,85 dawało RMSE AT 2 h 4,75 -> 3,99 °C, ale w symulacji sezonowej (3 lokalizacje) zmiana
+# kary/energii <= 1,7 % -> 2026-12-22 użytkownik zdecydował: NIE dodajemy (domyślnie φ = 1 = trend liniowy, jak dawniej).
+# SZYNA_KALMAN_PHI < 1 włącza tłumienie (tylko temperature_prediction(), AT).
+KALMAN_PHI_AT = float(os.environ.get('SZYNA_KALMAN_PHI', '1.0'))
+# GODZINOWA KOREKTA PROGNOZY POWIETRZA (2026-12-22, korekta_godzinowa_at.py): Kalman bez zmian, ale jego prognoza AT
+# jest ważona osobno dla każdej godziny doby i kroku horyzontu: AT[k+j] = poziom + w[h,j]·(j+1)·trend + c[h,j];
+# w, c uczone RLS (λ = 0,975) z własnego czujnika AT, gdy przychodzi prawdziwa temperatura. Start w=1, c=0 = czysty
+# Kalman. Na danych: RMSE AT 2 h -21..-51 % (zima płd.-zach. Polska 1,18->0,79; log 5,18->2,54 °C), CRT 2 h na logu
+# 2,67->1,86 °C. Symulacja sezonowa (3 lokalizacje): kara/energia bez zmian (±0,5 %, płd.-zach. PL energia +4 kWh).
+# DOMYŚLNIE WŁĄCZONA od 2026-12-22 (decyzja użytkownika); SZYNA_AT_KOREKTA_GODZ=0 = czysty Kalman jak dawniej.
+AT_KOREKTA_GODZ = os.environ.get('SZYNA_AT_KOREKTA_GODZ', '1') == '1'
 
 TEMP_FORECAST_REFRESH_S = 300            # Odśwież prognozę Kalmana nie częściej niż raz na tyle sekund (5 min - obiekt ma stałe czasowe rzędu 20-40 min, więc częstsze odświeżanie nic nie daje, a przy wywoływaniu co sekundę koszt O(historia) na krok byłby zabójczy).
 
@@ -103,7 +115,7 @@ SNIEG_TOPNIENIE_SYGNAL = os.environ.get('SZYNA_SNIEG_TOPNIENIE_SYGNAL', 'CRT').s
 
 
 @njit(cache=True)
-def _kalman_forecast_core(values, steps, process_variance, measurement_variance):
+def _kalman_forecast_core(values, steps, process_variance, measurement_variance, phi=1.0):
     """
     Rdzeń filtru Kalmana (poziom + trend) skompilowany JIT-em numba - te same
     równania co klasyczna postać macierzowa (stan 2D, kowariancja 2x2), tylko
@@ -150,6 +162,7 @@ def _kalman_forecast_core(values, steps, process_variance, measurement_variance)
 
     forecasts = np.empty(steps, dtype=np.float64)
     for j in range(steps):
+        trend = trend * phi          # trend tłumiony (phi = 1: liniowy)
         level = level + trend
         forecasts[j] = level
         p00 = p00 + 2.0 * p01 + p11 + q
@@ -245,6 +258,10 @@ class KontrolerBazowy:
         self._roll_bin_ids = deque(maxlen=MAX_ROLLING_HISTORY)
         self._roll_means_at = deque(maxlen=MAX_ROLLING_HISTORY)
         self._roll_means_crt = deque(maxlen=MAX_ROLLING_HISTORY)
+        self._korekta_at = None
+        if AT_KOREKTA_GODZ:
+            from korekta_godzinowa_at import KorektaGodzinowaAT
+            self._korekta_at = KorektaGodzinowaAT(tryb='trend_bias')
         self._cur_bin_id = None
         self._cur_sum_at = 0.0
         self._cur_sum_crt = 0.0
@@ -357,13 +374,13 @@ class KontrolerBazowy:
     # Rdzeń numeryczny to _kalman_forecast_core (JIT numba) - tu tylko przygotowujemy
     # dane wejściowe (pandas -> czysta tablica float64) i oddajemy wynik jako listę,
     # żeby interfejs metody się nie zmienił.
-    def _kalman_forecast_series(self, values, steps):
+    def _kalman_forecast_series(self, values, steps, phi=1.0):
         series = self._normalize_series(values)  # Czyścimy dane wejściowe.
         if series.empty:  # Jeżeli nie ma danych, nie da się przewidywać.
             return []  # Zwracamy pustą listę prognoz.
 
         values_arr = series.to_numpy(dtype=np.float64)
-        forecasts = _kalman_forecast_core(values_arr, int(steps), PROCESS_VARIANCE, MEASUREMENT_VARIANCE)
+        forecasts = _kalman_forecast_core(values_arr, int(steps), PROCESS_VARIANCE, MEASUREMENT_VARIANCE, phi)
         # ~20 FLOPs/próbka historii (aktualizacja stanu+kowariancji Kalmana) +
         # ~7 FLOPs/krok prognozy w przód (patrz rozpiska w _kalman_forecast_core).
         self._dodaj_flopy(len(values_arr) * 20 + int(steps) * 7)
@@ -388,6 +405,12 @@ class KontrolerBazowy:
             self._roll_means_at.append(self._cur_sum_at / self._cur_count)
             self._roll_means_crt.append(self._cur_sum_crt / self._cur_count)
             self._dodaj_flopy(2)  # Dwa dzielenia (średnia AT, średnia CRT) przy zamknięciu binu.
+            if self._korekta_at is not None:
+                # uczenie korekty godzinowej: zamknięty bin = nowa prawda dla wcześniejszych prognoz + nowy start
+                self._korekta_at.nowy_bin(self._roll_means_at[-1])
+                t_bin = pd.Timestamp(self._cur_bin_id * NANOS_PER_BIN)
+                self._korekta_at.prognoza(t_bin.hour + t_bin.minute / 60.0, zapamietaj=True)
+                self._dodaj_flopy(400)  # Kalman 36 binów + 8 aktualizacji RLS 2x2
             self._cur_bin_id = bin_id
             self._cur_sum_at = 0.0
             self._cur_sum_crt = 0.0
@@ -458,7 +481,14 @@ class KontrolerBazowy:
 
         resampled = full_means[-MAX_ROLLING_HISTORY:]  # Ograniczamy pamięć modelu tak jak w oryginale.
 
-        forecasts = self._kalman_forecast_series(resampled, HORIZON_STEPS)
+        forecasts = self._kalman_forecast_series(resampled, HORIZON_STEPS,
+                                                 KALMAN_PHI_AT if attribute_name == 'at_temp' else 1.0)
+        if attribute_name == 'at_temp' and self._korekta_at is not None and len(forecasts) >= 2:
+            trend = forecasts[1] - forecasts[0]
+            t_bin = pd.Timestamp(self._cur_bin_id * NANOS_PER_BIN)
+            forecasts = self._korekta_at.zastosuj(forecasts[0] - trend, trend,
+                                                   t_bin.hour + t_bin.minute / 60.0).tolist()
+            self._dodaj_flopy(4 * HORIZON_STEPS)
         if len(forecasts) < HORIZON_STEPS:  # Zabezpieczenie na wypadek zbyt krótkiej historii.
             padding_value = forecasts[-1] if forecasts else 0.0
             forecasts = forecasts + [padding_value] * (HORIZON_STEPS - len(forecasts))

@@ -890,6 +890,328 @@ ALGORYTMY = {
         'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu',
         'pamiec_przyblizona_mb': 21.0,
     },
+    'fuzzy_ryzyko_bardziej_agresywny': {
+        'modul': 'funkcja_fuzzy_ryzyko_bardziej_agresywny',
+        'klasa': 'KontrolerFuzzyRyzykoBardziejAgresywny',
+        'metoda': 'fuzzy_ryzyko_bardziej_agresywny',
+        'opis': 'Jak fuzzy_ryzyko_agresywny, ale KOLEJNY KROK w tym samym kierunku '
+                '(silniki_fuzzy.wnioskowanie_fl_bardziej_agresywne) - jeszcze bardziej zacieśnione granice '
+                'OK/chłodno/mroźno (1.0/2.5°C zamiast 1.5/3.5°C), próg "lodowato" przesunięty dalej '
+                '(-13/-9°C zamiast -12/-8°C), moc pośrednia LOW/MED podniesiona jeszcze wyżej (65%/95% '
+                'zamiast 50%/85%). Dodane 2026-10-05 na życzenie użytkownika (fuzzy_ryzyko_agresywny daje '
+                'śr. -35,7%/+11,3% energii/kary vs norma na 44 lokalizacjach - "ciut częściej grzał", żeby '
+                'zredukować karę) jako OSOBNY algorytm - fuzzy_ryzyko_agresywny zostaje bez zmian jako punkt '
+                'odniesienia - funkcja_fuzzy_ryzyko_bardziej_agresywny.py.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, bardziej agresywny)',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs)',
+        'flops_na_krok': 40,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywny',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny',
+        'opis': 'Jak fuzzy_ryzyko_bardziej_agresywny, ale TRZECI, jeszcze mocniejszy stopień '
+                '(silniki_fuzzy.wnioskowanie_fl_najbardziej_agresywne) - granice OK/chłodno/mroźno 0.5/1.5°C, '
+                'próg "lodowato" -15/-11°C, moc pośrednia LOW/MED 80%/99%. Dodane 2026-10-05 na życzenie '
+                'użytkownika (dwa warianty do porównania: bardziej_agresywny ORAZ najbardziej_agresywny) jako '
+                'OSOBNY algorytm - fuzzy_ryzyko_agresywny/bardziej_agresywny zostają bez zmian jako punkty '
+                'odniesienia - funkcja_fuzzy_ryzyko_najbardziej_agresywny.py.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny)',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs)',
+        'flops_na_krok': 40,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_agresywny_progi_adaptacyjne': {
+        'modul': 'funkcja_fuzzy_ryzyko_agresywny_progi_adaptacyjne',
+        'klasa': 'KontrolerFuzzyRyzykoAgresywnyProgiAdaptacyjne',
+        'metoda': 'fuzzy_ryzyko_agresywny_progi_adaptacyjne',
+        'opis': 'Jak fuzzy_ryzyko_agresywny, ale 6 progów silnika FL1 nie jest już stałych - adaptują się '
+                'płynnie (per kategoria pogodowa, epizod/fałszywy-alarm/opóźniona-nagroda, jak '
+                'fuzzy_ryzyko_2v2_opad_wagi_adaptacyjne) między wartościami domyślnymi i agresywnymi - patrz '
+                'agresja_adaptacyjna_wspolna.py. Dodane 2026-10-05 na życzenie użytkownika ("pełna adaptacja" '
+                'dla rodziny agresywnej FL1) jako OSOBNY algorytm - fuzzy_ryzyko_agresywny zostaje bez zmian.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, agresywny, progi adaptacyjne)',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs) + O(1) amortyzowane (epizody)',
+        'flops_na_krok': 46,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu + kolejka epizodów',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_bardziej_agresywny_progi_adaptacyjne': {
+        'modul': 'funkcja_fuzzy_ryzyko_bardziej_agresywny_progi_adaptacyjne',
+        'klasa': 'KontrolerFuzzyRyzykoBardziejAgresywnyProgiAdaptacyjne',
+        'metoda': 'fuzzy_ryzyko_bardziej_agresywny_progi_adaptacyjne',
+        'opis': 'Jak fuzzy_ryzyko_agresywny_progi_adaptacyjne, ale cel interpolacji to progi '
+                'bardziej_agresywne - patrz agresja_adaptacyjna_wspolna.py. Dodane 2026-10-05 - OSOBNY '
+                'algorytm, fuzzy_ryzyko_bardziej_agresywny zostaje bez zmian.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, bardziej agresywny, progi adaptacyjne)',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs) + O(1) amortyzowane (epizody)',
+        'flops_na_krok': 46,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu + kolejka epizodów',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_progi_adaptacyjne': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_progi_adaptacyjne',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyProgiAdaptacyjne',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_progi_adaptacyjne',
+        'opis': 'Jak fuzzy_ryzyko_agresywny_progi_adaptacyjne, ale cel interpolacji to progi '
+                'najbardziej_agresywne - patrz agresja_adaptacyjna_wspolna.py. Dodane 2026-10-05 - OSOBNY '
+                'algorytm, fuzzy_ryzyko_najbardziej_agresywny zostaje bez zmian.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny, progi adaptacyjne)',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs) + O(1) amortyzowane (epizody)',
+        'flops_na_krok': 46,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu + kolejka epizodów',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_agresywny_model_adaptacyjny': {
+        'modul': 'funkcja_fuzzy_ryzyko_agresywny_model_adaptacyjny',
+        'klasa': 'KontrolerFuzzyRyzykoAgresywnyModelAdaptacyjny',
+        'metoda': 'fuzzy_ryzyko_agresywny_model_adaptacyjny',
+        'opis': 'Jak fuzzy_ryzyko_agresywny, ale błąd regulacji (blad_T) podawany do silnika FL1 jest '
+                'przeskalowany żywym estymatem wzmocnienia grzałki z RLS (model_obiektu_rls.py, WSPÓLNY z '
+                'risk_function_model_adaptacyjny) względem wartości założonej - słabsza grzałka niż założono '
+                '-> błąd wygląda bardziej urgentnie (silniejsza reakcja), silniejsza -> mniej urgentnie. '
+                'Próg "lodowato" (bezwzględna podłoga) NIE jest skalowany - to twardy limit fizyczny. Silnik '
+                'FL1 nie ma prawa regulacji opartego na modelu (jak PID/ADRC/MPC), to zastępcze podejście - '
+                'patrz nagłówek pliku. Dodane 2026-10-05 na życzenie użytkownika ("pełna adaptacja") jako '
+                'OSOBNY algorytm - fuzzy_ryzyko_agresywny zostaje bez zmian.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, agresywny) + adaptacyjny model obiektu (RLS)',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs) + RLS (3x3, ~9 FLOPs)',
+        'flops_na_krok': 49,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu RLS',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_bardziej_agresywny_model_adaptacyjny': {
+        'modul': 'funkcja_fuzzy_ryzyko_bardziej_agresywny_model_adaptacyjny',
+        'klasa': 'KontrolerFuzzyRyzykoBardziejAgresywnyModelAdaptacyjny',
+        'metoda': 'fuzzy_ryzyko_bardziej_agresywny_model_adaptacyjny',
+        'opis': 'Jak fuzzy_ryzyko_agresywny_model_adaptacyjny, ale progi FL1 to bardziej_agresywne - patrz '
+                'nagłówek funkcja_fuzzy_ryzyko_agresywny_model_adaptacyjny.py dla mechanizmu. Dodane '
+                '2026-10-05 - OSOBNY algorytm, fuzzy_ryzyko_bardziej_agresywny zostaje bez zmian.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, bardziej agresywny) + adaptacyjny model obiektu (RLS)',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs) + RLS (3x3, ~9 FLOPs)',
+        'flops_na_krok': 49,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu RLS',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_model_adaptacyjny': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_model_adaptacyjny',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyModelAdaptacyjny',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_model_adaptacyjny',
+        'opis': 'Jak fuzzy_ryzyko_agresywny_model_adaptacyjny, ale progi FL1 to najbardziej_agresywne - '
+                'patrz nagłówek funkcja_fuzzy_ryzyko_agresywny_model_adaptacyjny.py dla mechanizmu. Dodane '
+                '2026-10-05 - OSOBNY algorytm, fuzzy_ryzyko_najbardziej_agresywny zostaje bez zmian.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + adaptacyjny model obiektu (RLS)',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs) + RLS (3x3, ~9 FLOPs)',
+        'flops_na_krok': 49,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu RLS',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_agresywny_model_adaptacyjny_przeszukiwanie': {
+        'modul': 'funkcja_fuzzy_ryzyko_agresywny_model_adaptacyjny_przeszukiwanie',
+        'klasa': 'KontrolerFuzzyRyzykoAgresywnyModelAdaptacyjnyPrzeszukiwanie',
+        'metoda': 'fuzzy_ryzyko_agresywny_model_adaptacyjny_przeszukiwanie',
+        'opis': 'Jak fuzzy_ryzyko_agresywny_model_adaptacyjny (silnik FL1 + korekta RLS + mnożnik '
+                'energia/ryzyko), ale DOKŁADA przeszukiwanie momentu załączenia w horyzoncie 2h - raz na '
+                'blok 15-min, gdy need_heat=True, symuluje 9 kandydatów ("zacznij od bloku i" dla i=0..7, '
+                'lub "wcale") modelem blokowym FOPDT z żywego (a,b) RLS i wybiera najniższy koszt (energia '
+                '+ kara bezpieczeństwa, jak w mpc_wspolne._koszt_mpc) - patrz '
+                'przeszukiwanie_momentu_zalaczenia.py. Fuzzy wciąż decyduje ILE grzać, przeszukiwanie '
+                'tylko KIEDY. Dodane 2026-10-19 na życzenie użytkownika - OSOBNY algorytm, '
+                'fuzzy_ryzyko_agresywny_model_adaptacyjny zostaje bez zmian jako punkt odniesienia.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, agresywny) + adaptacyjny model obiektu (RLS) + przeszukiwanie momentu załączenia',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + RLS ~9 FLOPs) + O(1) amortyzowane '
+                              '(przeszukiwanie 9 kandydatów x 8 bloków, raz na blok 15-min)',
+        'flops_na_krok': 49,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu RLS',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_bardziej_agresywny_model_adaptacyjny_przeszukiwanie': {
+        'modul': 'funkcja_fuzzy_ryzyko_bardziej_agresywny_model_adaptacyjny_przeszukiwanie',
+        'klasa': 'KontrolerFuzzyRyzykoBardziejAgresywnyModelAdaptacyjnyPrzeszukiwanie',
+        'metoda': 'fuzzy_ryzyko_bardziej_agresywny_model_adaptacyjny_przeszukiwanie',
+        'opis': 'Jak fuzzy_ryzyko_agresywny_model_adaptacyjny_przeszukiwanie, ale progi FL1 to '
+                'bardziej_agresywne - patrz nagłówek tamtego pliku dla mechanizmu. Dodane 2026-10-19 - '
+                'OSOBNY algorytm, fuzzy_ryzyko_bardziej_agresywny_model_adaptacyjny zostaje bez zmian.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, bardziej agresywny) + adaptacyjny model obiektu (RLS) + przeszukiwanie momentu załączenia',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + RLS ~9 FLOPs) + O(1) amortyzowane '
+                              '(przeszukiwanie 9 kandydatów x 8 bloków, raz na blok 15-min)',
+        'flops_na_krok': 49,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu RLS',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_model_adaptacyjny_przeszukiwanie': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_model_adaptacyjny_przeszukiwanie',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyModelAdaptacyjnyPrzeszukiwanie',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_model_adaptacyjny_przeszukiwanie',
+        'opis': 'Jak fuzzy_ryzyko_agresywny_model_adaptacyjny_przeszukiwanie, ale progi FL1 to '
+                'najbardziej_agresywne - patrz nagłówek funkcja_fuzzy_ryzyko_agresywny_model_adaptacyjny_'
+                'przeszukiwanie.py dla mechanizmu. Dodane 2026-10-19 - OSOBNY algorytm, '
+                'fuzzy_ryzyko_najbardziej_agresywny_model_adaptacyjny zostaje bez zmian.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + adaptacyjny model obiektu (RLS) + przeszukiwanie momentu załączenia',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + RLS ~9 FLOPs) + O(1) amortyzowane '
+                              '(przeszukiwanie 9 kandydatów x 8 bloków, raz na blok 15-min)',
+        'flops_na_krok': 49,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu/modelu RLS',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyRLSEPrzeszukiwanie',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie',
+        'opis': 'Jak fuzzy_ryzyko_najbardziej_agresywny_model_adaptacyjny_przeszukiwanie, ale model obiektu to '
+                'model E uczony RLS-em (model_obiektu_rls_e.py: HRT = AT_f + a + b*GHI_f/100 [+ c0 + K*P_f w oknie '
+                'grzania], dwa osobne RLS: pogoda poza oknem grzania, grzanie w oknie). Przeszukiwanie dostaje '
+                'K*P_nom i T = 40 min, korekta = clamp(K0/K, 1, 2). Czyta przybliżone GHI (GHI_PRZYBLIZONE_W_M2). '
+                'Dodane 2026-12-12.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + model E uczony RLS + przeszukiwanie momentu załączenia',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + filtry/akumulatory ~30 FLOPs; RLS 2x2 raz na 5 min) '
+                              '+ O(1) amortyzowane (przeszukiwanie 9 kandydatów x 8 bloków, raz na blok 15-min)',
+        'flops_na_krok': 70,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu + stan modelu E (kilkanaście liczb)',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_rls_c_przeszukiwanie': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_rls_c_przeszukiwanie',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyRLSCPrzeszukiwanie',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_rls_c_przeszukiwanie',
+        'opis': 'Jak fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie, ale model obiektu to model C dla HRT ze '
+                'stałym opóźnieniem nasłonecznienia (model_obiektu_rls_c.py: HRT = c + alfa*AT_lp + beta*GHI_lp(t-25 min)/100 '
+                '[+ c0 + K*P_f w oknie grzania], filtr 60 min), uczony tymi samymi dwoma RLS. Dodane 2026-12-13.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + model C uczony RLS + przeszukiwanie momentu załączenia',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + filtry/akumulatory ~30 FLOPs; RLS 3x3 raz na 5 min) '
+                              '+ O(1) amortyzowane (przeszukiwanie 9 kandydatów x 8 bloków, raz na blok 15-min)',
+        'flops_na_krok': 70,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu + stan modelu C (bufor opóźnienia 6 wartości)',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt_zjawiska_kosztcrt': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt_zjawiska_kosztcrt',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyRLSEPrzeszukiwanieModelCRTZjawiskaKosztCRT',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt_zjawiska_kosztcrt',
+        'opis': 'Jak fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt_zjawiska, ale przeszukiwanie '
+                '(start, stop, poziom mocy) ocenia plany wyłącznie na szynie zimnej (CRT): kara za CRT < 2 °C '
+                'w blokach marznącego deszczu i CRT < -10 °C + koszt energii. Dodane 2026-12-20.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + model E z członami zjawisk + bliźniak CRT + przeszukiwanie z kosztem na CRT',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok + O(1) amortyzowane (73 kandydatów x 8 bloków x 3 pod-kroki, raz na 15 min)',
+        'flops_na_krok': 120,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu + stan modeli (ok. 70 liczb)',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt_zjawiska': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt_zjawiska',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyRLSEPrzeszukiwanieModelCRTZjawiska',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt_zjawiska',
+        'opis': 'Jak fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt, plus uczone człony zjawisk '
+                'w modelu E HRT (śnieg / deszcz / lód: opóźnienie grzania z banku kandydatów, zmiana wzmocnienia, '
+                'przesunięcie temperatury; model_obiektu_rls_e_zjawiska) i przeszukiwanie okna grzania (start, stop) '
+                'z celem na każdy blok - wcześniejsze wyłączenie, gdy inercja szyny wystarczy do końca zjawiska. '
+                'Funkcja ryzyka bez zmian. Dodane 2026-12-20.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + model E z członami zjawisk (RLS) + bliźniak CRT + przeszukiwanie okna grzania',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + filtry ~50 FLOPs; RLS 2x2 x 5 kandydatów raz na '
+                              '5 min w zjawisku) + O(1) amortyzowane (37 kandydatów x 8 bloków x 3 pod-kroki, raz na 15 min)',
+        'flops_na_krok': 90,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu + stan modeli (ok. 70 liczb)',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyRLSEPrzeszukiwanieModelCRT',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model_crt',
+        'opis': 'Jak fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model, ale prognoza CRT dla funkcji '
+                'ryzyka z bliźniaka CRT uczonego RLS-em ze słońcem (model_obiektu_crt_rls) zamiast stałej '
+                'transmitancji AT->CRT bez słońca. Dodane 2026-12-20.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + model E uczony RLS + bliźniak CRT RLS ze słońcem + przeszukiwanie z predykcją modelu',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + filtry ~42 FLOPs; RLS 3x3 raz na 15 min) + O(1) '
+                              'amortyzowane (przeszukiwanie 9 kandydatów x 8 bloków x 3 pod-kroki modelu, raz na blok 15-min)',
+        'flops_na_krok': 82,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu + stan modeli E i CRT (kilkanaście liczb)',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_rls_przeszukiwanie_model',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyRLSEPrzeszukiwanieModel',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie_model',
+        'opis': 'Jak fuzzy_ryzyko_najbardziej_agresywny_rls_e_przeszukiwanie, ale przeszukiwanie momentu załączenia '
+                'przewiduje HRT na 2 h wprost modelem E (korekta biasu pomiarem HRT; AT z prognozy Kalmana, GHI '
+                'stałe) zamiast prognoza CRT + FOPDT(K, T). Dodane 2026-12-13.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + model E uczony RLS + przeszukiwanie z predykcją modelu',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + filtry ~30 FLOPs) + O(1) amortyzowane '
+                              '(przeszukiwanie 9 kandydatów x 8 bloków x 3 pod-kroki modelu, raz na blok 15-min)',
+        'flops_na_krok': 70,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu + stan modelu (kilkanaście liczb)',
+        'pamiec_przyblizona_mb': 21.0,
+    },
+    'fuzzy_ryzyko_najbardziej_agresywny_rls_c_przeszukiwanie_model': {
+        'modul': 'funkcja_fuzzy_ryzyko_najbardziej_agresywny_rls_przeszukiwanie_model',
+        'klasa': 'KontrolerFuzzyRyzykoNajbardziejAgresywnyRLSCPrzeszukiwanieModel',
+        'metoda': 'fuzzy_ryzyko_najbardziej_agresywny_rls_c_przeszukiwanie_model',
+        'opis': 'Jak fuzzy_ryzyko_najbardziej_agresywny_rls_c_przeszukiwanie, ale przeszukiwanie momentu załączenia '
+                'przewiduje HRT na 2 h wprost modelem C (korekta biasu pomiarem HRT; AT z prognozy Kalmana, GHI '
+                'stałe) zamiast prognoza CRT + FOPDT(K, T). Dodane 2026-12-13.',
+        'bezpiecznik': True,
+        'typ': 'Fuzzy logic (FL1, najbardziej agresywny) + model C uczony RLS + przeszukiwanie z predykcją modelu',
+        'cel': 'Funkcja ryzyka (Kalman)',
+        'adaptacyjny': True,
+        'zlozonosc_czasowa': 'O(1) na krok (silnik FL1, 40 FLOPs + filtry ~30 FLOPs) + O(1) amortyzowane '
+                              '(przeszukiwanie 9 kandydatów x 8 bloków x 3 pod-kroki modelu, raz na blok 15-min)',
+        'flops_na_krok': 70,
+        'zlozonosc_pamieciowa': 'O(min(krok, 43200)) + bufory autotestu + stan modelu (kilkanaście liczb)',
+        'pamiec_przyblizona_mb': 21.0,
+    },
     'histereza_pamiec_rosy': {
         'modul': 'histereza_pamiec_rosy',
         'klasa': 'KontrolerHisterezaPamiecRosy',

@@ -111,9 +111,150 @@ def wnioskowanie_fl_agresywne(blad_T, hrt, jest_snieg, jest_deszcz):
     )
 
 
+# Progi/singletony wariantu BARDZIEJ AGRESYWNEGO - kolejny krok w tym samym kierunku co
+# AGRESYWNY względem DOMYŚLNEGO dla prog_chlodno/prog_mrozno/moc_low/moc_med (2026-10-05,
+# na życzenie użytkownika: fuzzy_ryzyko_agresywny daje -35,7%/+11,3% energii/kary śr. vs
+# norma na 44 lokalizacjach - użytkownik chce "ciut częściej grzał", żeby zredukować karę
+# kosztem części oszczędności energii). Przesunięcie o ok. 40-60% WIELKOŚCI poprzedniego
+# kroku (DOMYŚLNY->AGRESYWNY), nie drugi taki sam krok - to CELOWO umiarkowana korekta
+# ("ciut"), nie podwojenie agresji.
+#
+# POPRAWKA (2026-10-05, po pełnym przebiegu 44 lokalizacji na klastrze): próg "lodowato"
+# (ostatnia linia obrony przy bardzo niskiej HRT - r6=rampa_malejaca(hrt,dolny,gorny), pełna
+# MOC_HIGH tylko gdy hrt<=dolny) MUSI iść w PRZECIWNYM kierunku niż pozostałe trzy progi.
+# AGRESYWNY (niezmieniony wyżej) przesuwa ten próg W ZIMNĄ stronę (-12/-8 vs domyślne
+# -10/-7) - to znaczy, że pełna moc ratunkowa włącza się PÓŹNIEJ (dopiero przy zimniejszej
+# HRT), nie wcześniej. W łagodnym klimacie to nieszkodliwe (inne reguły grzeją wcześniej i
+# HRT nigdy tam nie dociera), ale w EKSTREMALNYM mrozie (Ojmiakon, Jakuck, Yellowknife,
+# Fairbanks, Rovaniemi...) HRT realnie spada w ten rejon - dane z pełnego przebiegu
+# pokazały karę ROSNĄCĄ z każdym stopniem "agresji" właśnie w tych lokalizacjach (bo pełna
+# moc ratunkowa włączała się coraz później). Tutaj więc próg lodowato idzie w stronę
+# CIEPLEJSZĄ (mniej negatywną) niż domyślny, konsekwentnie z resztą progów ("agresywniej" =
+# reaguj WCZEŚNIEJ na każdej gałęzi, nie tylko umiarkowanej).
+PROG_CHLODNO_BARDZIEJ_AGRESYWNY = 1.0      # było 1.5 (domyślny: 3.0)
+PROG_MROZNO_BARDZIEJ_AGRESYWNY = 2.5       # było 3.5 (domyślny: 6.0)
+PROG_LODOWATO_DOLNY_BARDZIEJ_AGRESYWNY = -8.0    # domyślny: -10.0; AGRESYWNY (błędny kierunek): -12.0
+PROG_LODOWATO_GORNY_BARDZIEJ_AGRESYWNY = -5.0    # domyślny: -7.0; AGRESYWNY (błędny kierunek): -8.0
+MOC_LOW_BARDZIEJ_AGRESYWNA = 65.0          # było 50.0 (domyślny: 25.0)
+MOC_MED_BARDZIEJ_AGRESYWNA = 95.0          # było 85.0 (domyślny: 60.0; 5% zapasu do MOC_HIGH)
+
+
+def wnioskowanie_fl_bardziej_agresywne(blad_T, hrt, jest_snieg, jest_deszcz):
+    """Kolejny krok ZA wnioskowanie_fl_agresywne() w tym samym kierunku - patrz komentarz
+    nad PROG_CHLODNO_BARDZIEJ_AGRESYWNY wyżej."""
+    return wnioskowanie_fl_parametryzowane(
+        blad_T, hrt, jest_snieg, jest_deszcz,
+        prog_chlodno=PROG_CHLODNO_BARDZIEJ_AGRESYWNY, prog_mrozno=PROG_MROZNO_BARDZIEJ_AGRESYWNY,
+        prog_lodowato_dolny=PROG_LODOWATO_DOLNY_BARDZIEJ_AGRESYWNY,
+        prog_lodowato_gorny=PROG_LODOWATO_GORNY_BARDZIEJ_AGRESYWNY,
+        moc_low=MOC_LOW_BARDZIEJ_AGRESYWNA, moc_med=MOC_MED_BARDZIEJ_AGRESYWNA,
+    )
+
+
+# Progi/singletony wariantu NAJBARDZIEJ AGRESYWNEGO - trzeci, jeszcze mocniejszy stopień
+# (2026-10-05, na życzenie użytkownika: chce DWA warianty do przeliczenia - bardziej
+# agresywny ORAZ najbardziej agresywny - jako trzy punkty na tej samej skali: domyślny
+# < agresywny < bardziej_agresywny < najbardziej_agresywny). Tu krok jest WIĘKSZY niż
+# bardziej_agresywny->agresywny (zbliżony do oryginalnego kroku domyślny->agresywny),
+# żeby trzy warianty były wyraźnie rozróżnialne, nie tylko kosmetycznie różne. moc_med
+# zostaje PONIŻEJ MOC_HIGH=100 (99, nie 100), żeby reguły r3/r4 (umiarkowane warunki)
+# dalej dawały się odróżnić od r5/r6/r7 (warunki krytyczne) - pełne zrównanie zniosłoby
+# rozróżnienie "umiarkowane/krytyczne" w silniku Sugeno.
+#
+# POPRAWKA (2026-10-05) - próg lodowato w stronę CIEPLEJSZĄ, jak w BARDZIEJ_AGRESYWNY
+# wyżej (patrz komentarz tam) - tu kolejny krok w TĘ SAMĄ (poprawioną) stronę, więc pełna
+# moc ratunkowa włącza się jeszcze WCZEŚNIEJ, nie później. Pierwszy przebieg (błędny
+# kierunek, -15/-11) dawał medianę kary +16,6% vs norma (GORZEJ niż bardziej_agresywny:
+# +10,1%) - głównie w ekstremalnym mrozie (Ojmiakon, Jakuck, Yellowknife...), gdzie HRT
+# realnie dociera do tych progów.
+PROG_CHLODNO_NAJBARDZIEJ_AGRESYWNY = 0.5      # było 1.0 (bardziej_agresywny) / 1.5 (agresywny)
+PROG_MROZNO_NAJBARDZIEJ_AGRESYWNY = 1.5       # było 2.5 / 3.5
+PROG_LODOWATO_DOLNY_NAJBARDZIEJ_AGRESYWNY = -6.0    # domyślny: -10.0; było (błędny kierunek) -15.0
+PROG_LODOWATO_GORNY_NAJBARDZIEJ_AGRESYWNY = -3.0    # domyślny: -7.0; było (błędny kierunek) -11.0
+MOC_LOW_NAJBARDZIEJ_AGRESYWNA = 80.0          # było 65.0 / 50.0
+MOC_MED_NAJBARDZIEJ_AGRESYWNA = 99.0          # było 95.0 / 85.0 (zapas 1% do MOC_HIGH)
+
+
+def wnioskowanie_fl_najbardziej_agresywne(blad_T, hrt, jest_snieg, jest_deszcz):
+    """Trzeci, najmocniejszy stopień - kolejny krok ZA wnioskowanie_fl_bardziej_agresywne() -
+    patrz komentarz nad PROG_CHLODNO_NAJBARDZIEJ_AGRESYWNY wyżej."""
+    return wnioskowanie_fl_parametryzowane(
+        blad_T, hrt, jest_snieg, jest_deszcz,
+        prog_chlodno=PROG_CHLODNO_NAJBARDZIEJ_AGRESYWNY, prog_mrozno=PROG_MROZNO_NAJBARDZIEJ_AGRESYWNY,
+        prog_lodowato_dolny=PROG_LODOWATO_DOLNY_NAJBARDZIEJ_AGRESYWNY,
+        prog_lodowato_gorny=PROG_LODOWATO_GORNY_NAJBARDZIEJ_AGRESYWNY,
+        moc_low=MOC_LOW_NAJBARDZIEJ_AGRESYWNA, moc_med=MOC_MED_NAJBARDZIEJ_AGRESYWNA,
+    )
+
+
 def wnioskowanie_fl_podstawowe(blad_T, hrt, jest_snieg, jest_deszcz):
     """Rdzeń wnioskowania współdzielony przez FL1/FL2/FL3."""
     return wnioskowanie_fl_parametryzowane(blad_T, hrt, jest_snieg, jest_deszcz)
+
+
+# POPRAWKA (2026-10-06, przegląd implementacyjny): wnioskowanie_fl_parametryzowane() WYŻEJ
+# ma błąd - przyjmuje parametry `moc_low`/`moc_med`, ale w `licznik` używa zahardkodowanych
+# globalnych MOC_LOW/MOC_MED (WIELKIMI literami) zamiast nich, więc te parametry są martwe.
+# Dotyczy to fuzzy_ryzyko_agresywny/_bardziej_agresywny/_najbardziej_agresywny (progi stałe)
+# ORAZ ich 6 pochodnych adaptacyjnych (*_progi_adaptacyjne, *_model_adaptacyjny).
+#
+# Scelowo NIE poprawiono tego w miejscu (zmieniłoby zachowanie fuzzy_ryzyko_agresywny -
+# algorytmu z już opublikowanymi wynikami klastrowymi z poprzednich przebiegów - i
+# fuzzy_ryzyko_bardziej_agresywny/najbardziej_agresywny - zakolejkowanych do przeliczenia
+# na klastrze - a użytkownik (2026-10-06) poprosił o skupienie się WYŁĄCZNIE na rodzinie
+# "pełnej adaptacji" (progi_adaptacyjne/model_adaptacyjny), z ograniczonym budżetem
+# obliczeniowym - przeliczanie też stałych presetów nie wchodzi w zakres).
+#
+# Ta funkcja to POPRAWIONA kopia, używana WYŁĄCZNIE przez 6 algorytmów "pełnej adaptacji" -
+# identyczna matematyka Sugeno, jedyna różnica: `licznik` używa PRZEKAZANYCH moc_low/moc_med,
+# nie globalnych stałych.
+def wnioskowanie_fl_parametryzowane_poprawiony(blad_T, hrt, jest_snieg, jest_deszcz,
+                                                prog_chlodno=PROG_CHLODNO_DOMYSLNY,
+                                                prog_mrozno=PROG_MROZNO_DOMYSLNY,
+                                                prog_lodowato_dolny=PROG_LODOWATO_DOLNY_DOMYSLNY,
+                                                prog_lodowato_gorny=PROG_LODOWATO_GORNY_DOMYSLNY,
+                                                moc_low=MOC_LOW, moc_med=MOC_MED):
+    if hrt >= 15.0:
+        return 0.0
+
+    t_ok = rampa_malejaca(blad_T, 0.0, prog_chlodno)
+    t_chlodno = trojkat(blad_T, 0.0, prog_chlodno, prog_mrozno)
+    t_mrozno = rampa_rosnaca(blad_T, prog_chlodno, prog_mrozno)
+    t_lodowato = rampa_malejaca(hrt, prog_lodowato_dolny, prog_lodowato_gorny)
+    t_goraco = rampa_rosnaca(hrt, 15.0, 20.0)
+
+    opad_aktywny = 1.0 if (jest_snieg or jest_deszcz) else 0.0
+    opad_brak = 1.0 if not (jest_snieg or jest_deszcz) else 0.0
+
+    r1 = t_ok
+    r2 = min(t_chlodno, opad_brak)
+    r3 = min(t_chlodno, opad_aktywny)
+    r4 = min(t_mrozno, opad_brak)
+    r5 = min(t_mrozno, opad_aktywny)
+    r6 = t_lodowato
+    r_goraco = t_goraco
+
+    licznik = (r1 * MOC_OFF + r2 * MOC_OFF + r3 * moc_med
+               + r4 * moc_low + r5 * MOC_HIGH + r6 * MOC_HIGH
+               + r_goraco * MOC_OFF)
+    mianownik = r1 + r2 + r3 + r4 + r5 + r6 + r_goraco
+
+    if mianownik == 0:
+        return 0.0
+    return licznik / mianownik
+
+
+# Poprawione (cieplejsze, patrz komentarz nad PROG_CHLODNO_BARDZIEJ_AGRESYWNY) progi
+# "lodowato" DLA TIERU AGRESYWNY - UŻYWANE WYŁĄCZNIE przez jego 2 pochodne adaptacyjne
+# (fuzzy_ryzyko_agresywny_progi_adaptacyjne/_model_adaptacyjny), NIE przez bazowy
+# fuzzy_ryzyko_agresywny (ten zostaje nietknięty jako punkt odniesienia - patrz komentarz
+# nad wnioskowanie_fl_parametryzowane_poprawiony wyżej). PROG_LODOWATO_*_AGRESYWNY
+# (bez _POPRAWIONY) ma ten sam błędny kierunek co od 2026-09-15 (chłodniejszy niż
+# domyślny -10/-7, czyli PÓŹNIEJSZA nie wcześniejsza pełna moc ratunkowa) - tu krok
+# mniejszy niż BARDZIEJ_AGRESYWNY (-8/-5), zachowujący kolejność
+# domyślny(-10/-7) < agresywny_poprawiony(-9/-6) < bardziej(-8/-5) < najbardziej(-6/-3).
+PROG_LODOWATO_DOLNY_AGRESYWNY_POPRAWIONY = -9.0
+PROG_LODOWATO_GORNY_AGRESYWNY_POPRAWIONY = -6.0
 
 
 

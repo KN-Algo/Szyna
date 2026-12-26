@@ -47,7 +47,16 @@ from funkcja_ryzyka_wspolne import (
     RISK_HRT_ABSOLUTE_FLOOR_C,
     RISK_SNOW_LINGER_THRESHOLD_MM,
 )
-from silniki_fuzzy import wnioskowanie_fl2v2, binaryzuj
+from silniki_fuzzy import (
+    binaryzuj,
+    rampa_rosnaca,
+    rampa_malejaca,
+    trojkat,
+    MOC_OFF,
+    MOC_LOW,
+    MOC_MED,
+    MOC_HIGH,
+)
 
 # --- 10 kategorii ryzyka, w TEJ SAMEJ kolejności sprawdzania i z TYMI SAMYMI wartościami
 # bazowymi co histereza_let1.wylicz_poziom_ryzyka - musi zostać z nim zsynchronizowane
@@ -66,11 +75,17 @@ KATEGORIE_RYZYKA_BAZA = {
     'chlodne_powietrze': 1.0,
 }
 
-PROGNOZA_OKNO_H = 10.0          # Ile godzin do przodu czekamy, zanim rozliczymy epizod.
-PROG_BEZPIECZNY_CRT_C = 0.0     # CRT musi wrócić NAD ten próg przy rozliczeniu, żeby uznać "fałszywy alarm".
-KROK_SPADKU = 0.01              # O tyle maleje waga przy fałszywym alarmie (powoli).
-KROK_WZROSTU = 0.05             # O tyle rośnie waga z powrotem, gdy zagrożenie było realne (szybciej - asymetria celowa).
-PODLOGA_WZGLEDNA = 0.5          # Waga nie spada poniżej tego ułamka wartości bazowej.
+PROGNOZA_OKNO_H_DOMYSLNE = 10.0          # Ile godzin do przodu czekamy, zanim rozliczymy epizod.
+PROG_BEZPIECZNY_CRT_C_DOMYSLNY = 0.0     # CRT musi wrócić NAD ten próg przy rozliczeniu, żeby uznać "fałszywy alarm".
+KROK_SPADKU_DOMYSLNY = 0.01              # O tyle maleje waga przy fałszywym alarmie (powoli).
+KROK_WZROSTU_DOMYSLNY = 0.05             # O tyle rośnie waga z powrotem, gdy zagrożenie było realne (szybciej - asymetria celowa).
+PODLOGA_WZGLEDNA_DOMYSLNA = 0.5          # Waga nie spada poniżej tego ułamka wartości bazowej.
+
+# Powyższe 5 stałych DOMYŚLNE - wystawione jako argumenty konstruktora (patrz __init__),
+# żeby testy/strojenie_wagi_adaptacyjne_bezpieczenstwo.py mogło je przeszukiwać (na życzenie
+# użytkownika 2026-10-04: "zaostrzyć kary kiedy się włącza" - Anchorage/Sapporo pokazały, że
+# obecne wartości DOMYŚLNE czasem oszczędzają energię kosztem realnie wyższej kary
+# bezpieczeństwa względem fuzzy_ryzyko_2v2_opad - nie tylko subtelnie różnicują ryzyko).
 
 
 def _kategoria_ryzyka(row_data):
@@ -99,6 +114,86 @@ def _kategoria_ryzyka(row_data):
     if at_temp <= 3.0:
         return 'chlodne_powietrze'
     return None
+
+
+# --- Progi SKOKOWE silnika FL2v2 (silniki_fuzzy.wnioskowanie_fl2v2, linie `ryzyko < 5.0` /
+# `ryzyko > 8`) - BEZPIECZNE dla oryginału, bo tam `ryzyko` jest ZAWSZE jedną z 10 wartości
+# całkowitych 1..10 (każda kategoria leży z marginesem od progu, albo dokładnie NA progu -
+# zamierzone). Tutaj `ryzyko` to WAGA adaptacyjna, PŁYNNIE malejąca od wartości bazowej - a
+# kategoria 'wilgotno' (baza=5.0) leży DOKŁADNIE na progu mocy. Diagnostyka (2026-10-04,
+# pełny sezon Anchorage, testy/diagnoza_rozbieznosc.py) potwierdziła: NAJMNIEJSZY możliwy
+# krok osłabienia wagi (-0.01, z 5.0 do 4.99) przestawia moc z gałęzi MOC_HIGH/MOC_MED na
+# MOC_MED/MOC_LOW, co po binaryzuj() (histereza 40/50%) zamienia się w PEŁNE wygaszenie
+# grzania (100% -> 0%) na cały epizod - jeden niemal niezauważalny krok adaptacji wywołuje
+# katastrofalny, niezamierzony skok w bezpieczeństwie. To samo ryzyko mają kategorie z bazą
+# >= 5 (wilgotno_bardzo=6, snieg_slaby=7, snieg_mocny=8, deszcz_slaby=9), jeśli ich waga
+# zdąży spaść poniżej 5.0. NAPRAWA (2026-10-04, na życzenie użytkownika: "zwiększ kary za
+# niebezpieczne warunki", żeby algorytm adaptacyjny częściej grzał): zamiast skoku w jednym
+# punkcie, liniowa interpolacja w paśmie TUŻ PRZY progu - skalibrowana tak, żeby przy
+# DOKŁADNYCH wartościach bazowych (1..10, czyli bez żadnej adaptacji) dawała BIT-IDENTYCZNY
+# wynik co oryginał (sprawdzone dla wszystkich 10 kategorii), a dla wag ZAADAPTOWANYCH
+# (leżących WEWNĄTRZ pasma) łagodnie skaluje moc zamiast przełączać ją skokowo.
+RYZYKO_PROG_MOC = 5.0     # jak FL2V2_RYZYKO_PROG_MOC_DOMYSLNY w silniki_fuzzy.py
+RYZYKO_PASMO_MOC = 1.0    # pasmo PONIŻEJ progu: [PROG_MOC - PASMO, PROG_MOC] = [4.0, 5.0]
+RYZYKO_PROG_BONUS = 8.0   # jak FL2V2_RYZYKO_PROG_BONUS_DOMYSLNY w silniki_fuzzy.py
+RYZYKO_PASMO_BONUS = 1.0  # pasmo POWYŻEJ progu: [PROG_BONUS, PROG_BONUS + PASMO] = [8.0, 9.0]
+
+
+def _wnioskowanie_fl2v2_ciagle_ryzyko(blad_T, hrt, ryzyko, jest_snieg, jest_deszcz, at_temp):
+    """Jak silniki_fuzzy.wnioskowanie_fl2v2(), ale ze SKOKÓW po `ryzyko` zamienionych na
+    płynną interpolację w wąskim paśmie - patrz komentarz nad RYZYKO_PROG_MOC wyżej.
+    Przy ryzyko w {1..10} (brak adaptacji) wynik jest identyczny jak w oryginale."""
+    if hrt >= 4.0:
+        return 0.0
+    if hrt <= -8.0:
+        return 100.0
+    if at_temp >= 5.0:
+        return 0.0
+    if hrt > -5.0 and at_temp <= -10.0:
+        return 100.0
+
+    t_ok = rampa_malejaca(blad_T, 0.0, 3.0)
+    t_chlodno = trojkat(blad_T, 0.0, 3.0, 6.0)
+    t_mrozno = rampa_rosnaca(blad_T, 3.0, 6.0)
+    t_goraco = rampa_rosnaca(blad_T, 6.0, 9.0)
+
+    f_bonus = rampa_rosnaca(ryzyko, RYZYKO_PROG_BONUS, RYZYKO_PROG_BONUS + RYZYKO_PASMO_BONUS)
+    prog_lodowato = -10.0 + ryzyko * 3.0 + 5.0 * f_bonus
+    t_lodowato = rampa_malejaca(hrt, -10.0, prog_lodowato)
+
+    opad_aktywny = 1.0 if (jest_snieg or jest_deszcz) else 0.0
+    opad_brak = 1.0 if not (jest_snieg or jest_deszcz) else 0.0
+
+    r1 = t_ok
+    r2 = min(t_chlodno, opad_brak)
+    r3 = min(t_chlodno, opad_aktywny)
+    r4 = min(t_mrozno, opad_brak)
+    r5 = min(t_mrozno, opad_aktywny)
+    r6 = t_lodowato
+    r7 = min(1.0 if jest_snieg else 0.0, t_chlodno)
+    r_goraco = t_goraco
+    r_powietrze_mrozi = 1.0 if (at_temp < -5.0) else 0.0
+
+    f_moc = rampa_rosnaca(ryzyko, RYZYKO_PROG_MOC - RYZYKO_PASMO_MOC, RYZYKO_PROG_MOC)
+    moc_r3 = MOC_MED + f_moc * (MOC_HIGH - MOC_MED)
+    moc_r4 = MOC_LOW + f_moc * (MOC_MED - MOC_LOW)
+    moc_r_powietrze_mrozi = MOC_MED + f_moc * (MOC_HIGH - MOC_MED)
+
+    licznik = (
+                r1 * MOC_OFF
+               + r2 * MOC_OFF
+               + r3 * moc_r3
+               + r4 * moc_r4
+               + r5 * MOC_HIGH
+               + r6 * MOC_HIGH
+               + r7 * MOC_HIGH
+               + r_powietrze_mrozi * moc_r_powietrze_mrozi
+               + r_goraco * MOC_OFF)
+    mianownik = r1 + r2 + r3 + r4 + r5 + r6 + r7 + r_powietrze_mrozi + r_goraco
+
+    if mianownik == 0:
+        return 0.0
+    return licznik / mianownik
 
 
 def _niebezpiecznie_teraz(row_data):
@@ -132,9 +227,19 @@ class KontrolerFuzzyRyzyko2v2OpadWagiAdaptacyjne(KontrolerRyzykaOpadBazowy):
     def _autotest_startowy(self, row_data):
         return False  # Wymusza natychmiastowe przejście do logiki rozmytej.
 
-    def __init__(self, max_switches_per_day=20):
+    def __init__(self, max_switches_per_day=20,
+                 prognoza_okno_h=PROGNOZA_OKNO_H_DOMYSLNE,
+                 prog_bezpieczny_crt_c=PROG_BEZPIECZNY_CRT_C_DOMYSLNY,
+                 krok_spadku=KROK_SPADKU_DOMYSLNY,
+                 krok_wzrostu=KROK_WZROSTU_DOMYSLNY,
+                 podloga_wzgledna=PODLOGA_WZGLEDNA_DOMYSLNA):
         super().__init__()
         self.max_switches_per_day = max_switches_per_day
+        self.prognoza_okno_h = prognoza_okno_h
+        self.prog_bezpieczny_crt_c = prog_bezpieczny_crt_c
+        self.krok_spadku = krok_spadku
+        self.krok_wzrostu = krok_wzrostu
+        self.podloga_wzgledna = podloga_wzgledna
 
         self._wagi = dict(KATEGORIE_RYZYKA_BAZA)
         self._kategoria_poprzednia = None
@@ -147,7 +252,7 @@ class KontrolerFuzzyRyzyko2v2OpadWagiAdaptacyjne(KontrolerRyzykaOpadBazowy):
         # nie jedno na krok symulacji (inaczej kolejka pęczniałaby bez sensu).
         if kategoria_teraz is not None and kategoria_teraz != self._kategoria_poprzednia:
             self._zdarzenia_oczekujace.append(
-                _ZdarzenieOczekujace(kategoria_teraz, timestamp + timedelta(hours=PROGNOZA_OKNO_H)))
+                _ZdarzenieOczekujace(kategoria_teraz, timestamp + timedelta(hours=self.prognoza_okno_h)))
         self._kategoria_poprzednia = kategoria_teraz
 
         if not self._zdarzenia_oczekujace:
@@ -162,13 +267,13 @@ class KontrolerFuzzyRyzyko2v2OpadWagiAdaptacyjne(KontrolerRyzykaOpadBazowy):
         while self._zdarzenia_oczekujace and self._zdarzenia_oczekujace[0].termin <= timestamp:
             zdarzenie = self._zdarzenia_oczekujace.popleft()
             baza = KATEGORIE_RYZYKA_BAZA[zdarzenie.kategoria]
-            podloga = baza * PODLOGA_WZGLEDNA
-            if not zdarzenie.bylo_niebezpiecznie and crt_teraz > PROG_BEZPIECZNY_CRT_C:
+            podloga = baza * self.podloga_wzgledna
+            if not zdarzenie.bylo_niebezpiecznie and crt_teraz > self.prog_bezpieczny_crt_c:
                 # Fałszywy alarm - ryzyko minęło samo, zanim się zmaterializowało.
-                self._wagi[zdarzenie.kategoria] = max(podloga, self._wagi[zdarzenie.kategoria] - KROK_SPADKU)
+                self._wagi[zdarzenie.kategoria] = max(podloga, self._wagi[zdarzenie.kategoria] - self.krok_spadku)
             else:
                 # Realne zagrożenie (albo CRT dalej nie wróciło) - przywracamy czujność.
-                self._wagi[zdarzenie.kategoria] = min(baza, self._wagi[zdarzenie.kategoria] + KROK_WZROSTU)
+                self._wagi[zdarzenie.kategoria] = min(baza, self._wagi[zdarzenie.kategoria] + self.krok_wzrostu)
 
     def fuzzy_ryzyko_opad_wagi_adaptacyjne(self, row_data):
         if self._autotest_startowy(row_data):
@@ -191,7 +296,7 @@ class KontrolerFuzzyRyzyko2v2OpadWagiAdaptacyjne(KontrolerRyzykaOpadBazowy):
             jest_deszcz = precip > 0.2
             blad_T = target_temperature - hrt_temp
             ryzyko = self._wagi[kategoria] if kategoria is not None else 0.0
-            wynik = wnioskowanie_fl2v2(blad_T, hrt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp)
+            wynik = _wnioskowanie_fl2v2_ciagle_ryzyko(blad_T, hrt_temp, ryzyko, jest_snieg, jest_deszcz, at_temp)
             power_percent = binaryzuj(wynik)
             self._dodaj_flopy(48 + 6)  # Silnik FL2v2 (7 reguł) + narzut adaptacyjnych wag.
 

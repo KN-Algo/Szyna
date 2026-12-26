@@ -95,7 +95,7 @@ RISK_SNOW_PENALTY_MAX_C = round(6.0 * R_CRT_HRT, 2)         # BENCHMARK_CRT: 6.0
 # ich zmiana zmieniałaby też zachowanie funkcji ryzyka (RISK_SNOW_PENALTY_PER_MM_C
 # steruje celem grzania przy zalegającym śniegu), co wymagałoby pełnej ponownej
 # symulacji dla każdego scenariusza wag - dokładnie tego, czego ten podział unika.
-KARA_WAGA_SNIEG_C_PER_MM = 0.05  # BENCHMARK_CRT: NIE przeskalowane przez R_CRT_HRT (celowo odłączone od
+KARA_WAGA_SNIEG_C_PER_MM = float(os.environ.get('SZYNA_KARA_WAGA_SNIEG', '0.05'))  # (2026-12-20: env SZYNA_KARA_WAGA_SNIEG - na życzenie użytkownika mocniejsza kara za śnieg > 5 mm; domyślnie bez zmian) BENCHMARK_CRT: NIE przeskalowane przez R_CRT_HRT (celowo odłączone od
                                   # RISK_SNOW_PENALTY_PER_MM_C, patrz wyżej) - kara bezpieczeństwa mierzy
                                   # PRAWDZIWY, fizyczny wynik (ile śniegu naprawdę zalega), niezależnie od
                                   # tego, jakim czujnikiem sterownik podejmował decyzję - musi zostać na tej
@@ -217,6 +217,33 @@ class KontrolerRyzykaBazowy(KontrolerBazowy):
         self._dodaj_flopy(160)  # przewidywanie_opadow: ~20 FLOPs/krok x 8 kroków horyzontu.
         return any(int(v) > 0 for v in prognoza[:RISK_OPAD_WYPRZEDZENIE_KROKOW])
 
+    def _prognoza_crt_pelna(self, timestamp):
+        """
+        WYDZIELONE z _evaluate_risk_setpoint (2026-10-19, czysta ekstrakcja - zero zmiany
+        zachowania tam) - pełna tablica 8x15min prognozy CRT (pogoda fizyczna +, jeśli
+        dostępny, bliźniak CRT), żeby inni konsumenci (patrz
+        przeszukiwanie_momentu_zalaczenia.py - potrzebuje PEŁNEJ tablicy, nie tylko
+        forecast_min_c) mogli jej użyć bez duplikowania tej logiki. Patrz
+        _evaluate_risk_setpoint dla pełnego uzasadnienia (fizyka Kalmana + cyfrowy
+        bliźniak, poprawka 2026-09-28 o słabym/wolnym sprzężeniu HRT->CRT).
+        """
+        forecast_crt_pogoda = self.crt_transmittance_prediction()
+        if getattr(self, '_model_crt_zbudowany', False) and forecast_crt_pogoda:
+            cached = getattr(self, '_model_crt_forecast_cache', None)
+            cached_time = getattr(self, '_model_crt_forecast_cache_time', None)
+            if (cached is not None and cached_time is not None
+                    and (timestamp - cached_time).total_seconds() < TEMP_FORECAST_REFRESH_S):
+                zanikanie_na_siatce = cached
+            else:
+                krok_siatki_w_probkach = max(int(round(STEP_SECONDS / self._dt_sterowania)), 1)
+                liczba_krokow_prognozy = int(round(HORIZON_STEPS * STEP_SECONDS / self._dt_sterowania))
+                zanikanie = self._prognoza_zanikania_ciepla_crt(liczba_krokow_prognozy)
+                zanikanie_na_siatce = zanikanie[krok_siatki_w_probkach - 1::krok_siatki_w_probkach][:len(forecast_crt_pogoda)]
+                self._model_crt_forecast_cache = zanikanie_na_siatce
+                self._model_crt_forecast_cache_time = timestamp
+            return [c + h for c, h in zip(forecast_crt_pogoda, zanikanie_na_siatce)]
+        return forecast_crt_pogoda
+
     def _evaluate_risk_setpoint(self, row_data, dodatkowa_ucieczka_sniegu=None):
         """
         Wspólna logika dla risk_function (binarna) i risk_function_pid (ciągła):
@@ -316,23 +343,7 @@ class KontrolerRyzykaBazowy(KontrolerBazowy):
         # tylko dla algorytmów, które w ogóle wołają _krok_modelu (rodzina PID/
         # ADRC/kaskada) - warianty binarne nie mają cyfrowego bliźniaka wcale,
         # dokładnie jak dziś dla HRT.
-        forecast_crt_pogoda = self.crt_transmittance_prediction()
-        if getattr(self, '_model_crt_zbudowany', False) and forecast_crt_pogoda:
-            cached = getattr(self, '_model_crt_forecast_cache', None)
-            cached_time = getattr(self, '_model_crt_forecast_cache_time', None)
-            if (cached is not None and cached_time is not None
-                    and (timestamp - cached_time).total_seconds() < TEMP_FORECAST_REFRESH_S):
-                zanikanie_na_siatce = cached
-            else:
-                krok_siatki_w_probkach = max(int(round(STEP_SECONDS / self._dt_sterowania)), 1)
-                liczba_krokow_prognozy = int(round(HORIZON_STEPS * STEP_SECONDS / self._dt_sterowania))
-                zanikanie = self._prognoza_zanikania_ciepla_crt(liczba_krokow_prognozy)
-                zanikanie_na_siatce = zanikanie[krok_siatki_w_probkach - 1::krok_siatki_w_probkach][:len(forecast_crt_pogoda)]
-                self._model_crt_forecast_cache = zanikanie_na_siatce
-                self._model_crt_forecast_cache_time = timestamp
-            forecast_crt = [c + h for c, h in zip(forecast_crt_pogoda, zanikanie_na_siatce)]
-        else:
-            forecast_crt = forecast_crt_pogoda
+        forecast_crt = self._prognoza_crt_pelna(timestamp)
 
         near_term = forecast_crt[:RISK_NEAR_TERM_STEPS] if forecast_crt else []
         warmup_soon = any(v > 0.0 for v in near_term)
