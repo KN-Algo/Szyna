@@ -1,3 +1,12 @@
 .github
 .vscode
 __pycache__
+Identyfikacja/termowizja/
+archiwum/
+archiwum_*/
+
+# robocze sekcje artykulu - tylko lokalnie
+publikacja/
+Benchmark_crt/benchmark/notatki/podrozdzial_cyfrowy_blizniak_szyny.md
+Benchmark_crt/benchmark/notatki/rozdzial_funkcja_ryzyka_modele.md
+Identyfikacja/wyniki_identyfikacja/model_transfer_functions.tex
