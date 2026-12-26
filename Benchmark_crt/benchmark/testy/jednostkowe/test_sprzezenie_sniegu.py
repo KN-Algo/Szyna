@@ -24,7 +24,7 @@ import pytest
 import symulacja_fizyczna as sf
 from model_stanowy_szyny import I_AT, I_HRT, I_MOC, I_SLONCE, zbuduj_model_stanowy
 from snowclim_physical_model import (
-    PROG_SWE_MIN_M, P_H_RAIL_CONTACT, P_NAPRAW_PODWOJNE_CIEPLO, PARAMS_SIZE,
+    PROG_SWE_MIN_M, P_H_RAIL_CONTACT, P_NAPRAW_PODWOJNE_CIEPLO, P_Q_OPAD, PARAMS_SIZE,
     S_ICE_M, S_PACK_DENSITY, S_SWE_M, STATE_SIZE, _snowclim_update_core,
 )
 
@@ -202,6 +202,30 @@ def test_cieplo_odebrane_nie_przekracza_energii_gdy_pokrywa_znika_w_kroku():
     )
 
 
+def test_zawartosc_zimna_ograniczona_temperatura_powietrza():
+    """
+    Audyt 2026-12-04: cienka pokrywa (1 mm w.e.) + długa, mroźna noc z
+    ujemnym bilansem. Z flagą: implikowana temperatura pokrywy
+    cc / (rho_w * c_i * SWE) nie może spaść poniżej temperatury powietrza
+    (odpowiednik korekty niestabilności z pySnowClim). Bez flagi: stare
+    zachowanie - cc rośnie bez ograniczenia (dokumentujemy, że błąd istniał).
+    """
+    import snowclim_physical_model as M
+    at, dt = -6.0, 60.0
+
+    def noc(flaga):
+        m = M.SnowClimPhysicalModel(latitude_deg=51.1, h_rail_contact=0.01, napraw_podwojne_cieplo=flaga)
+        s, p = m._state, m._params
+        for k in range(60):  # 1 h opadu 1 mm/h
+            M._snowclim_update_core(s, p, 15, 0.0, -2.0, -3.0, 2.0, 1009.0, 1.0 / 60.0, 0.0, 0.0, dt)
+        for k in range(12 * 60):  # 12 h nocy bez opadu, szyna 0 °C
+            M._snowclim_update_core(s, p, 15, 0.0, at, at - 2.0, 2.0, 1009.0, 0.0, 0.0, 0.0, dt)
+        return s[M.S_PACK_CC] / (M.WATERDENS * M.CI * s[M.S_SWE_M])
+
+    assert noc(True) >= at - 1e-9, "z flagą pokrywa nie może być zimniejsza od powietrza"
+    assert noc(False) < -100.0, "bez flagi stare (niefizyczne) zachowanie - zostawione dla zgodności wstecznej"
+
+
 def test_h_kontaktu_nominalne_bez_sprzezenia():
     """Zgodność wsteczna: bez sprzężenia (i bez nadpisania env) h_rail_contact
     musi zostać starą wartością domyślną modelu SnowClim."""
@@ -300,3 +324,40 @@ def test_masa_sniegu_nigdy_ujemna():
 
     assert (df_hist['Snieg_mm'] >= -1e-9).all()
     assert (df_hist['Lod_mm'] >= -1e-9).all()
+
+
+def test_model_opadu_100_w_m2_na_mm_h():
+    """
+    Model 'opad' (2026-12-04): spadający śnieg odbiera szynie dokładnie
+    100 W/m² na każdy mm/h opadu śniegu (w.e.), gdy HRT > 0, i nic, gdy szyna
+    jest zimna. Mroźne powietrze -> Jennings psnow ~ 1, więc opad = opad śniegu.
+    h = 0, żeby izolować człon opadu.
+    """
+    dt = 3600.0
+    params = np.zeros(PARAMS_SIZE)
+    params[P_NAPRAW_PODWOJNE_CIEPLO] = 1.0
+    params[P_Q_OPAD] = sf.SNIEG_Q_OPAD_W_M2_NA_MM_H * 3600.0 / 1e-3 / 1000.0
+    opad_mm = 2.0  # 2 mm w.e. w godzinę = 2 mm/h
+
+    def krok(hrt):
+        state = np.zeros(STATE_SIZE)
+        state[S_PACK_DENSITY] = 250.0
+        _, _, cieplo = _snowclim_update_core(
+            state, params, 15, 3.0, -8.0, -10.0, 0.0, 1009.0, opad_mm, 0.0, hrt, dt)
+        return cieplo
+
+    moc_w_m2 = krok(5.0) * 1000.0 / dt
+    assert moc_w_m2 == pytest.approx(100.0 * opad_mm, rel=1e-3)
+    assert krok(-1.0) == 0.0, "zimna szyna nie oddaje ciepła spadającemu śniegowi"
+
+
+def test_model_opadu_tylko_przy_wlaczonym_sprzezeniu():
+    """Bez sprzężenia (konfiguracja domyślna) model musi zostać stary ('h',
+    q = 0, A = 0,8 m²) - stare wyniki bit-identyczne."""
+    import os
+    if sf.SPRZEZENIE_SNIEGU_WLACZONE or os.environ.get('SZYNA_SNIEG_MODEL', '').strip() \
+            or os.environ.get('SZYNA_SNIEG_A_KONTAKTU_M2', '').strip():
+        pytest.skip("test dotyczy wyłącznie konfiguracji domyślnej")
+    assert sf.SNIEG_MODEL == 'h'
+    assert sf.SNIEG_Q_OPAD_KJ_M2_NA_M == 0.0
+    assert sf.SNIEG_POWIERZCHNIA_KONTAKTU_M2 == 0.8

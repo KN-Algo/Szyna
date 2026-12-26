@@ -53,7 +53,16 @@ from funkcja_ryzyka_wspolne import (  # noqa: E402
 )
 
 SUWALKI_LATITUDE_DEG = 54.1
-MOC_ZAMIANOWA_GRZALKI_KW = 14.0
+# Moc grzania całego urządzenia przy u = 1 (100%), używana do rozliczenia
+# energii [kWh]. 2026-12-04 (decyzja użytkownika): ZMIERZONA, nie znamionowa -
+# mediana PWRL1 + PWRL2 w oknach testu skokowego 22.04 i 30.04.2026
+# (log urządzenia: 3871+3885 / 3839+3855 W, średnio ~7712 W). Ta sama moc,
+# przy której zidentyfikowano transmitancję grzania G_H, więc energia i fizyka
+# są teraz spójne. Do 2026-12-04 było tu 14.0 kW (moc znamionowa) - WSZYSTKIE
+# wcześniejsze wyniki energii (klaster, Excele) przelicza się na nową wartość
+# mnożąc przez 7.712/14 = 0.5509 (energia jest liniowa w tej stałej; rankingi
+# i różnice procentowe się nie zmieniają).
+MOC_ZAMIANOWA_GRZALKI_KW = 7.712
 
 # --- PARAMETRY MODELU OBIEKTU (z realnych danych Wrocław Popowice, 2026-09-25 -
 # patrz Identyfikacja/notatki_identyfikacja/wyniki.md, sekcje "Model AT -> CRT"

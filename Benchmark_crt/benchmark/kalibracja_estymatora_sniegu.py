@@ -65,7 +65,7 @@ WSPOLCZYNNIK_SLONCA = 1.0
 
 def wczytaj_dane_suche():
     print("Wczytywanie surowego logu urządzenia...")
-    df_log, okna = im.wczytaj_log(os.path.join(IDENTYFIKACJA_DIR, 'algo (4).log'))
+    df_log, okna = im.wczytaj_log(im.LOG_PATH)  # 2026-12-03: log z poprawionym znakiem
 
     siatka = pd.date_range(df_log['Timestamp'].min(), df_log['Timestamp'].max(), freq=f'{DT_S}s')
     t_num = df_log['Timestamp'].to_numpy().astype('int64')

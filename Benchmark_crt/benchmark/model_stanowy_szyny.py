@@ -175,9 +175,9 @@ def zbuduj_model_stanowy(dt=1.0, wspolczynnik_slonca=None, zgodnosc_z_symulatore
 #
 # PRZELICZNIK d [W] -> ułamek mocy: u = moc_procent/100, a u = 1 odpowiada
 # RZECZYWISTEJ mocy zmierzonej w testach skokowych (MOC_ODNIESIENIA_W), bo to
-# przy niej zidentyfikowano K_H = 47,17 °C. Celowo NIE jest to
-# MOC_ZAMIANOWA_GRZALKI_KW = 14 kW z symulatora - patrz RAPORT_snieg_zaklocenie.md,
-# sekcja o rozbieżności 7,7 kW / 14 kW.
+# przy niej zidentyfikowano K_H = 47,17 °C. Od 2026-12-04 symulator rozlicza
+# energię tą samą mocą (MOC_ZAMIANOWA_GRZALKI_KW = 7,712 kW; wcześniej 14 kW
+# znamionowe - rozbieżność opisana w RAPORT_snieg_zaklocenie.md jest usunięta).
 MOC_ODNIESIENIA_W = 7712.0
 
 

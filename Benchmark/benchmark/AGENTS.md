@@ -1016,6 +1016,13 @@ zepsuło:
 
 ## Rzeczy do pamiętania / pułapki
 
+- **Moc do rozliczenia energii = ZMIERZONA 7,712 kW (od 2026-12-04, decyzja
+  użytkownika)** - `MOC_ZAMIANOWA_GRZALKI_KW` w `symulacja_fizyczna*.py` (oba
+  foldery Benchmark i Benchmark_crt). Wcześniej 14 kW (znamionowe). WSZYSTKIE
+  liczby energii [kWh] sprzed tej daty (wyniki klastra, Excele, liczby w tym
+  pliku) są w starej skali - przeliczenie: × 7,712/14 = 0,5509 (energia jest
+  liniowa w tej stałej, rankingi i różnice % bez zmian). Nie przeliczano
+  istniejących plików wyników.
 - `norma_pid` i `fuzzy_normy_*` DZIEDZICZĄ `KontrolerBazowy` (przez
   `KontrolerNormyCiaglaBazowy`), więc AKUMULUJĄ historię czujników (pamięć
   O(min(krok,43200))), mimo że nigdy nie korzystają z prognozy Kalmana ani

@@ -73,11 +73,11 @@
 #      cieplo_odebrane_kj_m2) trafia na tor mocy grzania HRT (NIE CRT - patrz
 #      decyzja w raporcie) w kroku k+1 jako ujemne zakłócenie - 1 krok
 #      opóźnienia jest celowy, unika pętli algebraicznej. Przeliczenie
-#      [kJ/m²] -> [W] przez SNIEG_POWIERZCHNIA_KONTAKTU_M2 (założenie
-#      geometryczne, 0,8 m²) i z powrotem na ułamek mocy przez
-#      SNIEG_MOC_ODNIESIENIA_W (7712 W - moc PRZY KTÓREJ zidentyfikowano K_H,
-#      nie MOC_ZAMIANOWA_GRZALKI_KW=14 kW używane do rozliczenia energii -
-#      patrz rozbieżność opisana w raporcie). Przy okazji naprawiony drobny
+#      [kJ/m²] -> [W] przez SNIEG_POWIERZCHNIA_KONTAKTU_M2 i z powrotem na
+#      ułamek mocy przez SNIEG_MOC_ODNIESIENIA_W (moc JEDNEJ opornicy przy
+#      u = 1, ~3856 W). Od 2026-12-04 domyślny model przy włączonym
+#      sprzężeniu = 'opad' (100 W/m² na mm/h opadu śniegu, A = 2,2 m²) -
+#      patrz SNIEG_MODEL niżej. Przy okazji naprawiony drobny
 #      błąd podwójnego liczenia ciepła w SnowClim (kanał gołoledzi i kanał
 #      śniegu mogły niezależnie zabierać to samo ciepło szyny, gdy śnieg spadł
 #      na już istniejący lód) - TA poprawka też jest pod tą samą flagą, z tego
@@ -117,7 +117,16 @@ from funkcja_ryzyka_wspolne import (  # noqa: E402
 )
 
 SUWALKI_LATITUDE_DEG = 54.1
-MOC_ZAMIANOWA_GRZALKI_KW = 14.0
+# Moc grzania całego urządzenia przy u = 1 (100%), używana do rozliczenia
+# energii [kWh]. 2026-12-04 (decyzja użytkownika): ZMIERZONA, nie znamionowa -
+# mediana PWRL1 + PWRL2 w oknach testu skokowego 22.04 i 30.04.2026
+# (log urządzenia: 3871+3885 / 3839+3855 W, średnio ~7712 W). Ta sama moc,
+# przy której zidentyfikowano transmitancję grzania G_H, więc energia i fizyka
+# są teraz spójne. Do 2026-12-04 było tu 14.0 kW (moc znamionowa) - WSZYSTKIE
+# wcześniejsze wyniki energii (klaster, Excele) przelicza się na nową wartość
+# mnożąc przez 7.712/14 = 0.5509 (energia jest liniowa w tej stałej; rankingi
+# i różnice procentowe się nie zmieniają).
+MOC_ZAMIANOWA_GRZALKI_KW = 7.712
 
 # BENCHMARK_CRT (2026-11-29, zadanie "śnieg jako zakłócenie" - patrz
 # RAPORT_snieg_zaklocenie.md): dotąd model śniegu (SnowClim) miał sprzężenie
@@ -131,45 +140,88 @@ MOC_ZAMIANOWA_GRZALKI_KW = 14.0
 # testem regresyjnym (testy/jednostkowe/test_sprzezenie_sniegu.py).
 SPRZEZENIE_SNIEGU_WLACZONE = os.environ.get('SZYNA_SPRZEZENIE_SNIEGU', '0').strip().lower() not in ('0', '', 'false')
 
-# Powierzchnia kontaktu szyna<->śnieg/lód [m²] - ustalona z użytkownikiem jako
-# 4 m długości strefy grzanej x 0,2 m szerokości szczeliny (ZAŁOŻENIE, nie
-# pomiar geometrii ZNOR3 - do podmiany, jeśli firma poda realną wartość).
-# Używana WYŁĄCZNIE do przeliczenia gęstości energii [kJ/m²] z modelu śniegu
-# na całkowitą moc [W] zgodną ze skalą transmitancji grzania - NIE wpływa na
-# grubość śniegu samą w sobie (ta jest liczona jako głębokość [mm], niezależna
-# od powierzchni - patrz RAPORT_snieg_zaklocenie.md, sekcja 1.5/6).
-SNIEG_POWIERZCHNIA_KONTAKTU_M2 = float(os.environ.get('SZYNA_SNIEG_A_KONTAKTU_M2', '0.8'))
+# Model odbioru ciepła szyny przez śnieg (2026-12-04, decyzja użytkownika do
+# publikacji). Env SZYNA_SNIEG_MODEL nadpisuje:
+#   'opad' (domyślny przy WŁĄCZONYM sprzężeniu) - spadający śnieg odbiera szynie
+#          100 W/m² na każdy mm/h opadu śniegu (w.e.), gdy HRT > 0 °C:
+#          D = -SNIEG_Q_OPAD_W_M2_NA_MM_H * P_s[mm/h] * A. To klasyczne
+#          zapotrzebowanie na ciepło topnienia opadu (rho_w*L_f = 92,8 W/m² na
+#          mm/h + ok. 8% na ogrzanie i straty). Śnieg, który mimo to zalega
+#          (spadł na zimną szynę), dalej topi słaby kontakt h = 10 W/(m²K)
+#          (SNIEG_H_KONTAKTU_NOMINALNY - dotychczasowa wartość modelu).
+#   'h'    (domyślny przy WYŁĄCZONYM sprzężeniu = stare zachowanie bit-identyczne;
+#          przy włączonym - stary scenariusz porównawczy) - przewodzenie
+#          D = -h * A * max(0, HRT) dopóki leży śnieg, h = 400 W/(m²K) przy
+#          włączonym sprzężeniu (Williams 1974, scenariusz pesymistyczny).
+_model_env = os.environ.get('SZYNA_SNIEG_MODEL', '').strip().lower()
+SNIEG_MODEL = _model_env if _model_env in ('opad', 'h') else ('opad' if SPRZEZENIE_SNIEGU_WLACZONE else 'h')
 
-# Moc, przy której ZIDENTYFIKOWANO K_H (okna testu skokowego, PWRL1+PWRL2
-# zmierzone ~7712 W) - NIE MOC_ZAMIANOWA_GRZALKI_KW=14000 W (ta służy tylko do
-# rozliczenia zużytej energii w kWh, co jest OSOBNĄ, nierozwiązaną rozbieżnością
-# - patrz RAPORT_snieg_zaklocenie.md, sekcja "Nierozstrzygnięte"). u=1 w
-# transmitancji grzania odpowiada FIZYCZNIE tej mocy, więc zakłócenie w Watach
-# przelicza się na ułamek u przez NIĄ, inaczej d/u nie zgadzałoby się z tym,
-# jak K_H w ogóle powstało. Ta sama liczba co model_stanowy_szyny.MOC_ODNIESIENIA_W
-# (nie importowana stamtąd - ten moduł importuje symulacja_fizyczna, import
-# zwrotny byłby cykliczny; zgodność obu stałych pilnowana testem).
-SNIEG_MOC_ODNIESIENIA_W = 7712.0
+SNIEG_Q_OPAD_W_M2_NA_MM_H = 100.0
+# [W/m² na mm/h] -> [kJ/m² na m w.e.] (jednostka P_Q_OPAD w modelu SnowClim):
+# 100 J/s/m² * 3600 s / 0,001 m / 1000 J/kJ = 3,6e5.
+SNIEG_Q_OPAD_KJ_M2_NA_M = (SNIEG_Q_OPAD_W_M2_NA_MM_H * 3600.0 / 1e-3 / 1000.0) if SNIEG_MODEL == 'opad' else 0.0
+
+# 2026-12-21 (diagnoza Abisko): pamięć zachmurzenia nocą w modelu śniegu
+# aktualizowana w KAŻDYM dziennym kroku, nie tylko gdy na szynie leży śnieg
+# (patrz P_CHMURY_ZAWSZE w snowclim_physical_model.py). Domyślnie wyłączone -
+# stare wyniki bit-identyczne.
+SNIEG_CHMURY_ZAWSZE = os.environ.get('SZYNA_SNIEG_CHMURY_ZAWSZE', '0').strip() == '1'
+# 2026-12-24 (analiza przebiegów norma vs obecny): noc z opadem = pełne zachmurzenie w modelu śniegu (P_PADA_CHMURY).
+# Cała kara 'śnieg na HRT > 5 mm' w Quebec i Garmisch - u nas i u normy - pochodziła z nocnych śnieżyc liczonych pod
+# bezchmurnym niebem. Domyślnie wyłączone - stare wyniki bit-identyczne.
+SNIEG_PADA_CHMURY = os.environ.get('SZYNA_SNIEG_PADA_CHMURY', '0').strip() == '1'
+# 2026-12-21 (decyzja użytkownika): kara bezpieczeństwa liczona WYŁĄCZNIE na szynie zimnej (CRT): marznący deszcz
+# przy CRT < 2 °C, CRT < -10 °C ORAZ śnieg zalegający na CRT > 5 mm. Śnieg na CRT liczy DRUGI, osobny model
+# SnowClim (te same parametry), w którym śnieg topi temperatura CRT zamiast HRT. Pierwszy model (śnieg topiony HRT)
+# zostaje bez zmian: daje zakłócenie śniegowe na kanał grzania i SNIEG_GRUBOSC_MM. Drugi model nie oddziałuje
+# zwrotnie na CRT (CRT jest w tym modelu głównie pogodowe). Domyślnie wyłączone: stara kara HRT+CRT, wyniki
+# bit-identyczne.
+KARA_TYLKO_CRT = os.environ.get('SZYNA_KARA_TYLKO_CRT', '0').strip() == '1'
+# 2026-12-22 (decyzja użytkownika, "kara A"): marznący deszcz i mróz liczone TYLKO na CRT, śnieg liczony na szynie
+# grzanej (pierwszy model SnowClim, topiony HRT - tam, gdzie grzałka może go stopić). Uzasadnienie: śnieg na CRT
+# (tryb SZYNA_KARA_TYLKO_CRT) to 90-99 % kary u wszystkich algorytmów i jest praktycznie niesterowalny (patrz
+# notatki/algorytmy/zjawiska_postep_2026-12-20.md). Gdy obie flagi = 1, wygrywa TYLKO_CRT.
+KARA_CRT_SNIEG_HRT = os.environ.get('SZYNA_KARA_CRT_SNIEG_HRT', '0').strip() == '1' and not KARA_TYLKO_CRT
+
+# Powierzchnia, z której szyna oddaje ciepło śniegowi [m²]. Env
+# SZYNA_SNIEG_A_KONTAKTU_M2 nadpisuje.
+#   model 'opad': 2,3 m² = grzana długość JEDNEJ opornicy (z której mierzy HRT)
+#       ~11,5 m x szerokość strefy ~0,2 m (decyzja użytkownika 2026-12-04). Długość z normy Iet-1 (PKP PLK 2025,
+#       grzejniki szynowe ~330 W/m, np. 1050+1250+1250 W = 3,3+3,8+3,8 m na
+#       opornicę rozjazdu 1:9) i spójna ze zmierzoną mocą jednej fazy
+#       (~3,86 kW / 330 W/m = 11,7 m). Szerokość = rząd stopki 49E1/60E1
+#       (125/150 mm) + główka. Niepewność ok. +/-40%.
+#   model 'h': 0,8 m² (4 m x 0,2 m, wcześniejsze założenie - bez zmian, żeby
+#       stary scenariusz dawał stare liczby).
+SNIEG_POWIERZCHNIA_KONTAKTU_M2 = float(os.environ.get('SZYNA_SNIEG_A_KONTAKTU_M2',
+                                                      '2.3' if SNIEG_MODEL == 'opad' else '0.8'))
+
+# Moc grzania, jaką przy u = 1 dostaje SZYNA Z CZUJNIKIEM HRT [W]. Zmierzone w
+# oknach testu skokowego (22.04 i 30.04.2026, log urządzenia): PWRL1 mediana
+# 3871/3839 W, PWRL2 3885/3855 W, suma ~7712 W. Wg Iet-1 każdy transformator
+# zasila grzejniki JEDNEJ opornicy i każda opornica jest na osobnej fazie, więc
+# HRT (pod stopką opornicy) widzi moc jednej fazy ~3856 W = 7712/2, NIE sumę.
+# Wcześniej (do 2026-12-04) było tu 7712 W - zaniżało to wpływ śniegu na HRT
+# 2x. u = 1 w transmitancji grzania to nadal całe urządzenie (obie fazy,
+# model_stanowy_szyny.MOC_ODNIESIENIA_W = 7712 W - tam to poprawne, bo
+# przelicza moc całkowitą z logu na u); tu przeliczamy ciepło odebrane JEDNEJ
+# opornicy na ułamek u, więc dzielimy przez moc tej opornicy.
+SNIEG_MOC_ODNIESIENIA_W = 3856.0
 
 # Współczynnik przewodności kontaktu szyna<->śnieg h [kJ/m²/s/°C] (1 kJ/m²/s/°C
-# = 1000 W/m²K) w SnowClimPhysicalModel - strumień g_rail = h * max(0, HRT).
-# Uzasadnienie obu wartości z literaturą: notatki/literatura_wymiana_ciepla_szyna_snieg.md.
-#   NOMINALNY  = 0.01 (10 W/m²K) - dotychczasowa wartość domyślna modelu,
-#                "do kalibracji w terenie", nigdy niezmierzona. Optymistyczna
-#                dla szyny (śnieg prawie nie odbiera ciepła).
-#   PESYMISTYCZNY = 0.4 (400 W/m²K) - górna granica wywiedziona z założeń
-#                projektowych systemów topienia śniegu (Williams 1974, NRC
-#                CBD-160: powierzchnia ~1,1°C oddaje 258-431 W/m² topniejącemu
-#                śniegowi) i z przewodzenia przez film wody roztopowej (~1,4 mm).
-# Wybór: PESYMISTYCZNY przy włączonym sprzężeniu (decyzja użytkownika
-# 2026-11-29 - "zachować pesymistyczny scenariusz dla szyny"), NOMINALNY przy
-# wyłączonym - tak przebiegi bez sprzężenia zostają bit-identyczne ze starymi
-# wynikami klastra. Env SZYNA_SNIEG_H_KONTAKTU nadpisuje oba przypadki.
+# = 1000 W/m²K) w SnowClimPhysicalModel - strumień g_rail = h * max(0, HRT)
+# dopóki leży śnieg. Uzasadnienie: notatki/literatura_wymiana_ciepla_szyna_snieg.md.
+#   NOMINALNY  = 0.01 (10 W/m²K) - dotychczasowa wartość domyślna modelu.
+#   PESYMISTYCZNY = 0.4 (400 W/m²K) - Williams 1974 (NRC CBD-160).
+# Model 'opad': zawsze NOMINALNY (tylko śnieg zalegający). Model 'h':
+# PESYMISTYCZNY przy włączonym sprzężeniu, NOMINALNY przy wyłączonym (stare
+# wyniki klastra bit-identyczne). Env SZYNA_SNIEG_H_KONTAKTU nadpisuje.
 SNIEG_H_KONTAKTU_NOMINALNY = 0.01
 SNIEG_H_KONTAKTU_PESYMISTYCZNY = 0.4
 _h_env = os.environ.get('SZYNA_SNIEG_H_KONTAKTU', '').strip()
 SNIEG_H_KONTAKTU = (float(_h_env) if _h_env else
-                    (SNIEG_H_KONTAKTU_PESYMISTYCZNY if SPRZEZENIE_SNIEGU_WLACZONE else SNIEG_H_KONTAKTU_NOMINALNY))
+                    (SNIEG_H_KONTAKTU_PESYMISTYCZNY if (SPRZEZENIE_SNIEGU_WLACZONE and SNIEG_MODEL == 'h')
+                     else SNIEG_H_KONTAKTU_NOMINALNY))
 
 # BENCHMARK_CRT (2026-09-27): realne urządzenie ma zabezpieczenie termiczne HRT
 # załączające się przy 45°C - monitorowane (NIE egzekwowane jako clamp mocy)
@@ -213,6 +265,8 @@ WSPOLCZYNNIK_SLONCA_ZIMA = float(os.environ.get('SZYNA_SLONCE_WSPOLCZYNNIK_ZIMA'
 # (k_h_pct/t1_h_pct/t2_h_pct/l_h_pct) co w symulacja_fizyczna.py.
 # 2026-09-28: G_H dopasowane PONOWNIE w oknach testu skokowego po uwzględnieniu słońca
 # (test przypadł na słoneczny poranek). Poprzednio: K_H=48.07, T1_H=1901.2, TZ_H=90.36.
+GHI_Z_S_WSP = 490.0     # przybliżone GHI dla sterownika (patrz uruchom_kontroler, 'GHI_PRZYBLIZONE_W_M2')
+GHI_Z_SIN_WSP = 363.0
 K_H = 47.17; T1_H = 2462.4; TZ_H = 203.9; T2_H = 0.0; L_H = 0.0
 
 # BENCHMARK_CRT (2026-09-28, POPRAWKA na życzenie użytkownika): CRT NIE jest
@@ -372,15 +426,17 @@ def wczytaj_pogode_1s(sciezka_csv, max_dni=None, zakres_dat=None, dt=1.0):
     wsp = wejscie_slonca.wspolrzedne(sciezka_csv)
     if wsp is not None and 'naslonecznienie_sekundy' in df_zrodlo.columns:
         lat, lon, strefa = wsp
-        frakcja, _, wejscie = wejscie_slonca.wejscie_slonca(
+        frakcja, sin_wys, wejscie = wejscie_slonca.wejscie_slonca(
             wejscie_slonca.na_utc(df_zrodlo.index, strefa), df_zrodlo['naslonecznienie_sekundy'].to_numpy(),
             krok_zrodlowy_s, wejscie_slonca.na_utc(df_1s.index, strefa), lat, lon)
         df_1s['slonce_frakcja'] = frakcja
         df_1s['slonce_wejscie'] = wejscie
+        df_1s['slonce_sin_wysokosci'] = sin_wys
     else:
         print("UWAGA: brak współrzędnych lokalizacji albo kolumny nasłonecznienia - kanał słoneczny wyłączony (wejście = 0).")
         df_1s['slonce_frakcja'] = 0.0
         df_1s['slonce_wejscie'] = 0.0
+        df_1s['slonce_sin_wysokosci'] = 0.0
 
     df_1s.reset_index(inplace=True)
     print(f"Zagęszczono bazę. Liczba próbek 1-sekundowych: {len(df_1s)}\n")
@@ -499,7 +555,13 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
     kroki_zabezp_termicznego = 0
     ice_model = SnowClimPhysicalModel(latitude_deg=SUWALKI_LATITUDE_DEG,
                                        h_rail_contact=SNIEG_H_KONTAKTU,
-                                       napraw_podwojne_cieplo=SPRZEZENIE_SNIEGU_WLACZONE)
+                                       napraw_podwojne_cieplo=SPRZEZENIE_SNIEGU_WLACZONE,
+                                       q_opad_kj_m2_na_m=SNIEG_Q_OPAD_KJ_M2_NA_M,
+                                       chmury_zawsze=SNIEG_CHMURY_ZAWSZE, pada_chmury=SNIEG_PADA_CHMURY)
+    snow_model_crt = (SnowClimPhysicalModel(latitude_deg=SUWALKI_LATITUDE_DEG, h_rail_contact=SNIEG_H_KONTAKTU,
+                                            napraw_podwojne_cieplo=SPRZEZENIE_SNIEGU_WLACZONE,
+                                            q_opad_kj_m2_na_m=SNIEG_Q_OPAD_KJ_M2_NA_M,
+                                            chmury_zawsze=SNIEG_CHMURY_ZAWSZE, pada_chmury=SNIEG_PADA_CHMURY) if KARA_TYLKO_CRT else None)
 
     # Informujemy kontroler o RZECZYWISTYM kroku, w jakim będzie odpytywany -
     # patrz rdzen_kontrolera.KontrolerBazowy._dt_sterowania (potrzebne do
@@ -525,6 +587,21 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
     solar_array = df_1s['naslonecznienie_sekundy'].to_numpy()
     precip_values = df_1s['opad_mm'].to_numpy()
     timestamps = df_1s['Timestamp'].tolist()
+    # 2026-12-12: GHI ≈ 490·S + 363·sin(wysokość słońca) [W/m²], S = ułamek słońca × sin(wysokość) - przelicznik
+    # dopasowany na Open-Meteo GHI vs nasłonecznienie, Wrocław 15.04-06.05.2026 (R² = 0,75). Bez zimowego
+    # tłumienia (to pomiar/prognoza promieniowania, nie jego skutek cieplny na szynie).
+    if 'slonce_sin_wysokosci' in df_1s.columns:
+        ghi_przyblizone_all = (GHI_Z_S_WSP * df_1s['slonce_wejscie'].to_numpy()
+                               + GHI_Z_SIN_WSP * df_1s['slonce_sin_wysokosci'].to_numpy())
+    else:
+        ghi_przyblizone_all = np.zeros(len(df_1s))
+    # 2026-12-20: geometria słońca (wysokość) na 8 x 15 min naprzód - wartość ASTRONOMICZNA, którą prawdziwy
+    # sterownik liczy sam ze współrzędnych i zegara (nie prognoza pogody), + bieżący ułamek usłonecznienia.
+    # Czyta je TYLKO bliźniak CRT (model_obiektu_crt_e.py); pozostałe algorytmy je ignorują.
+    sin_wys_all = (df_1s['slonce_sin_wysokosci'].to_numpy() if 'slonce_sin_wysokosci' in df_1s.columns
+                   else np.zeros(len(df_1s)))
+    frakcja_all = df_1s['slonce_frakcja'].to_numpy() if 'slonce_frakcja' in df_1s.columns else np.zeros(len(df_1s))
+    _krok_15 = max(int(round(900.0 / dt)), 1)
 
     x_h = np.zeros((A_hd.shape[0], 1))
     x_ch = np.zeros((A_chd.shape[0], 1))  # BENCHMARK_CRT (2026-09-28): stan kanału moc -> ΔCRT.
@@ -559,6 +636,7 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
     hist_moc = np.empty(len(df_1s))
     hist_snieg = np.empty(len(df_1s))
     hist_lod = np.empty(len(df_1s))
+    hist_snieg_crt = np.zeros(len(df_1s))
     hist_precip_1s = np.empty(len(df_1s))
     hist_snow_1s = np.empty(len(df_1s))
     # Cel (target_temperature)/need_heat z diagnostyki kontrolera (patrz
@@ -673,6 +751,12 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
             'SNIEG_GRUBOSC_MM': snow_depth_mm_pre,
             'PUNKT_ROSY_C': float(dew_point),
             'WIATR_M_S': float(wind_array[index]),
+            # 2026-12-12: przybliżone nasłonecznienie GHI [W/m²] "z serwisu pogodowego" - czyta je TYLKO
+            # model RLS-E (model_obiektu_rls_e.py); pozostałe algorytmy go ignorują (zero zmian w ich wynikach).
+            'GHI_PRZYBLIZONE_W_M2': float(ghi_przyblizone_all[index]),
+            'SLONCE_FRAKCJA': float(frakcja_all[index]),
+            'SIN_WYS_SLONCA_PROGNOZA': tuple(float(sin_wys_all[min(index + _krok_15 * j, total_steps - 1)])
+                                             for j in range(1, 9)),
         }
 
         row_dla_kontrolera = fault_injector(row, index) if fault_injector is not None else row
@@ -780,6 +864,12 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
         hist_crt[index] = current_crt
         hist_moc[index] = power_percent
         hist_snieg[index] = snow_mm
+        if snow_model_crt is not None:
+            snow_crt_mm, _, _ = snow_model_crt.update(
+                ts, at_temp, dew_point, wind_array[index], 1009.0,
+                precip_1s * dt, solar_array[index], current_crt, dt=dt,
+            )
+            hist_snieg_crt[index] = snow_crt_mm
         hist_lod[index] = ice_mm
         hist_precip_1s[index] = precip_1s
         hist_snow_1s[index] = snow_val
@@ -820,12 +910,22 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
             marznacy_deszcz_deficyt_crt_c * KARA_WAGA_MROZ_DESZCZ
             + floor_deficyt_crt_c * KARA_WAGA_FLOOR
         )
+        if KARA_TYLKO_CRT:
+            # snieg na CRT wchodzi do kary CRT; człony HRT zerowane (także w scenariuszach wag niżej)
+            kara_crt_krok += dt * max(0.0, hist_snieg_crt[index] - RISK_SNOW_LINGER_THRESHOLD_MM) * KARA_WAGA_SNIEG_C_PER_MM
+            snow_excess_mm = max(0.0, hist_snieg_crt[index] - RISK_SNOW_LINGER_THRESHOLD_MM)
+            marznacy_deszcz_deficyt_c = 0.0
+            floor_deficyt_c = 0.0
+        elif KARA_CRT_SNIEG_HRT:
+            # kara A: śnieg z modelu HRT zostaje (snow_excess_mm), człony HRT marznącego deszczu i mrozu zerowane
+            marznacy_deszcz_deficyt_c = 0.0
+            floor_deficyt_c = 0.0
         kara_bezpieczenstwa_crt_suma += kara_crt_krok
-        kara_bezpieczenstwa_suma += dt * (
+        kara_bezpieczenstwa_suma += (0.0 if KARA_TYLKO_CRT else dt * (
             snow_excess_mm * KARA_WAGA_SNIEG_C_PER_MM
             + marznacy_deszcz_deficyt_c * KARA_WAGA_MROZ_DESZCZ
             + floor_deficyt_c * KARA_WAGA_FLOOR
-        ) + kara_crt_krok
+        )) + kara_crt_krok
         for etykieta, (m_snieg, m_mroz, m_floor) in KARA_WAGI_SCENARIUSZE.items():
             kara_bezpieczenstwa_scenariusze[etykieta] += dt * (
                 snow_excess_mm * KARA_WAGA_SNIEG_C_PER_MM * m_snieg
@@ -871,6 +971,7 @@ def uruchom_kontroler(name, controller, method_name, df_1s, hrt_weather_all,
         'CRT': hist_crt,
         'Moc_procent': hist_moc,
         'Snieg_mm': hist_snieg,
+        'Snieg_CRT_mm': hist_snieg_crt,
         'Lod_mm': hist_lod,
         'PRECIP_opad_1s': hist_precip_1s,
         'SNOW_snieg_1s': hist_snow_1s,

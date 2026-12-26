@@ -53,6 +53,11 @@
 #      w pySnowClim tłumi ujemną energię uśrednioną z ok. doby, by uniknąć
 #      artefaktów przy dużym kroku czasowym - przy kroku 1 s i tak dominującym
 #      źródle ciepła (HRT) ten efekt jest pomijalny.
+#      KOREKTA (audyt 2026-12-04): założenie "pomijalny" okazało się błędne -
+#      bez podatku ORAZ bez korekty niestabilności cienkiej pokrywy z
+#      oryginału (cc >= rho_w*c_i*SWE*min(0,T_air)) cc rosło bez ograniczenia.
+#      Ograniczenie dodane pod flagą napraw_podwojne_cieplo - patrz
+#      _snowclim_update_core, blok "fizyczne dolne ograniczenie zawartości zimna".
 #   5. Szkliste oblodzenie z marznącego deszczu wprost na zimnej, gołej szynie
 #      (bez zalegającego śniegu) to zjawisko INNE niż pokrywa śnieżna modelowana
 #      przez pySnowClim (który nie modeluje oblodzenia obiektów) - zostawiono
@@ -136,7 +141,27 @@ P_H_RAIL_CONTACT = 12
 # sprzed tej zmiany - WYMAGANE przez test regresyjny, patrz
 # RAPORT_snieg_zaklocenie.md.
 P_NAPRAW_PODWOJNE_CIEPLO = 13
-PARAMS_SIZE = 14
+# BENCHMARK_CRT (2026-12-04, decyzja użytkownika do publikacji): ciepło
+# odbierane szynie przez SPADAJĄCY śnieg, proporcjonalne do intensywności
+# opadu śniegu - model "zapotrzebowania na ciepło topnienia opadu":
+#   q_szyna = Q_OPAD * (opad śniegu w.e.)  [kJ/m²], gdy HRT > 0 °C
+# Q_OPAD w kJ/m² na METR wody; 100 W/m² na każdy mm/h opadu = 100 J/s/m² *
+# 3600 s / 1 mm = 360 kJ/m² na mm = 3,6e5 kJ/m² na m. Dla porównania samo
+# ciepło topnienia to rho_w*L_f = 334 kJ/m² na mm (~92,8 W/m² na mm/h), więc
+# 100 W/m² na mm/h = ciepło topnienia + ok. 8% na ogrzanie i straty.
+# 0.0 (domyślne) = człon wyłączony, stare zachowanie bit-identyczne.
+P_Q_OPAD = 14
+# BENCHMARK_CRT (2026-12-21, diagnoza Abisko): pamięć zachmurzenia nocą
+# (S_LAST_CLOUD_FRACTION) była aktualizowana TYLKO wtedy, gdy na szynie leżał
+# śnieg (obliczenie siedzi w gałęzi `if exist_snow`). Noc "pamiętała" więc
+# zachmurzenie z ostatniej dziennej chwili ZE ŚNIEGIEM - czasem sprzed wielu
+# dni i zależnej od tego, jak grzał algorytm (różne historie śniegu = różne
+# zachmurzenie tej samej nocy, zmierzone 0,2 vs 0,7). 1.0 = aktualizuj w
+# każdym dziennym kroku, niezależnie od śniegu. 0.0 (domyślne) = stare
+# zachowanie, bit-identyczne. Sterowane SZYNA_SNIEG_CHMURY_ZAWSZE.
+P_CHMURY_ZAWSZE = 15
+P_PADA_CHMURY = 16     # 2026-12-24: noc z opadem = pełne zachmurzenie (patrz _snowclim_update_core); 0 = stare zachowanie
+PARAMS_SIZE = 17
 
 
 @njit(cache=True)
@@ -185,6 +210,9 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
     latitude_rad = params[P_LATITUDE_RAD]
     h_rail_contact = params[P_H_RAIL_CONTACT]
     napraw_podwojne_cieplo = params[P_NAPRAW_PODWOJNE_CIEPLO] > 0.5
+    q_opad = params[P_Q_OPAD]
+    chmury_zawsze = params[P_CHMURY_ZAWSZE] > 0.5
+    pada_chmury = params[P_PADA_CHMURY] > 0.5
 
     # --- _estimate_relative_humidity (Magnus/Bolton) ---
     es_t = 6.112 * math.exp((17.67 * at_temp) / (at_temp + 243.5))
@@ -223,6 +251,15 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
         snow_depth_m = swe_m * WATERDENS / pack_density
 
     exist_snow = swe_m > 0
+    if chmury_zawsze:
+        # Ta sama geometria i ten sam wzór co w gałęzi śniegu niżej - tu tylko
+        # pamięć zachmurzenia, liczona w każdym dziennym kroku (patrz P_CHMURY_ZAWSZE).
+        decl_c = math.radians(23.45 * math.sin(math.radians(360.0 / 365.0 * (284 + day_of_year))))
+        cz_c = (math.sin(latitude_rad) * math.sin(decl_c)
+                + math.cos(latitude_rad) * math.cos(decl_c) * math.cos(math.radians(15.0 * (hour_decimal - 12.0))))
+        dr_c = 1.0 + 0.033 * math.cos(math.radians(360.0 * day_of_year / 365.0))
+        if 1361.0 * dr_c * max(0.0, cz_c) > 1.0:
+            last_cloud_fraction = min(max(1.0 - sunshine_seconds_per_900s / 900.0, 0.0), 1.0)
     # BENCHMARK_CRT (zadanie "śnieg jako zakłócenie"): energia faktycznie
     # pobrana z szyny W TYM KROKU - wypełniana niżej w gałęzi śniegu (g_rail)
     # albo w gałęzi topnienia lodu, nigdy w obu naraz (patrz uzasadnienie przy
@@ -306,6 +343,11 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
             cloud_fraction = min(max(1.0 - sunshine_fraction, 0.0), 1.0)
             last_cloud_fraction = cloud_fraction
         else:  # noc - brak obserwacji, ostatnia znana wartość dzienna
+            # 2026-12-24 (P_PADA_CHMURY): opad nie pada z bezchmurnego nieba. Bez tego śnieżyca w noc po słonecznym
+            # dniu wypromieniowywała ~100 W/m² 'w czyste niebo' i nie topiła się nawet przy HRT 4-7 °C (Quebec
+            # 36 mm u normy, 0 mm z poprawką). Dzień - bez zmian (zachmurzenie z pomiaru słońca).
+            if pada_chmury and precip_mm > 0.0:
+                last_cloud_fraction = 1.0
             cloud_fraction = last_cloud_fraction
 
         eps_eff = cloud_fraction * 1.0 + (1.0 - cloud_fraction) * eps_clear
@@ -326,6 +368,13 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
             g_rail = h_rail_contact * max(0.0, hrt_temp) * dt
         else:
             g_rail = 0.0
+        # BENCHMARK_CRT (2026-12-04): ciepło topnienia SPADAJĄCEGO śniegu
+        # (patrz P_Q_OPAD) - zadany strumień, niezależny od temperatury szyny
+        # poza warunkiem HRT > 0 (zimna szyna nie topi, śnieg na niej zalega).
+        # Oddawany śniegowi w tym samym bilansie co g_rail, więc topi świeży
+        # opad; przy q_opad=0 człon znika (stare zachowanie bit-identyczne).
+        g_opad = q_opad * snow_new_m if hrt_temp > 0.0 else 0.0
+        g_rail += g_opad
         # To ciepło FIZYCZNIE wypływa z szyny bezwarunkowo, gdy HRT > 0 i jest
         # śnieg - niezależnie od tego, co się z nim dalej dzieje w kaskadzie
         # (ogrzanie cold content / zamarzanie / topnienie). Stąd przypisanie
@@ -374,8 +423,10 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
             # fizycznie nie oddała. Bez tej korekty cieplo_odebrane = g_rail
             # w całości łamie bilans energii przy dużym h_rail_contact
             # (scenariusz pesymistyczny). Pod flagą - stare zachowanie bez zmian.
+            # Człon g_opad (zadane zapotrzebowanie, ZAWIERA już straty do
+            # otoczenia) nie podlega tej korekcie - szyna oddaje go w całości.
             if napraw_podwojne_cieplo and energy > 0:
-                cieplo_odebrane_kj_m2 = max(0.0, g_rail - energy)
+                cieplo_odebrane_kj_m2 = max(g_opad, g_rail - energy)
         mass_flux_m = -(e_mass / WATERDENS)
         if mass_flux_m > 0:  # sublimacja/parowanie - ubytek masy
             loss = min(swe_m, mass_flux_m)
@@ -398,6 +449,24 @@ def _snowclim_update_core(state, params, day_of_year, hour_decimal,
             max_water = lw_max_fraction * swe_m
             if pack_water_m > max_water:
                 pack_water_m = max_water  # nadmiar wody odpływa (runoff) - nie śledzimy go dalej
+
+            # BENCHMARK_CRT (audyt 2026-12-04): fizyczne dolne ograniczenie
+            # zawartości zimna - pokrywa nie może być zimniejsza od powietrza.
+            # Odpowiednik pySnowClim SnowpackVariables.apply_temperature_instability_correction
+            # (cc = rho_w * c_i * SWE * min(0, T_air) dla cienkiej pokrywy; próg
+            # "cienkiej" w oryginale to 15 mm w.e. na godzinę kroku, a śnieg na
+            # szynie ma zawsze grubość rzędu mm, więc stosujemy zawsze). Bez tego
+            # ujemny bilans nocny kumulował się w cc bez ograniczenia: zmierzone
+            # cc=-7811 kJ/m² przy 0,23 mm śniegu (implikowana T pokrywy rzędu
+            # -10^4 °C), przez co cienka warstwa nie topiła się godzinami nawet
+            # przy AT=+7°C i HRT=+7°C. Port pominął też "cold content tax" z
+            # oryginału (patrz nagłówek, różnica 4) - ta korekta zastępuje oba
+            # mechanizmy jednym, fizycznie interpretowalnym ograniczeniem.
+            # Pod flagą (domyślnie wyłączoną) - stare wyniki bit-identyczne.
+            if napraw_podwojne_cieplo:
+                cc_min = WATERDENS * CI * swe_m * min(0.0, at_temp)
+                if pack_cc < cc_min:
+                    pack_cc = cc_min
         else:
             # --- _reset_snowpack ---
             swe_m = 0.0
@@ -485,8 +554,12 @@ class SnowClimPhysicalModel:
     """
 
     def __init__(self, latitude_deg=54.1, h_rail_contact=0.01, snow_dens_default=250.0,
-                 napraw_podwojne_cieplo=False):
+                 napraw_podwojne_cieplo=False, q_opad_kj_m2_na_m=0.0, chmury_zawsze=False, pada_chmury=False):
         """
+        q_opad_kj_m2_na_m: BENCHMARK_CRT (2026-12-04) - ciepło odbierane
+        szynie przez spadający śnieg [kJ/m² na metr w.e.], patrz P_Q_OPAD.
+        3,6e5 = 100 W/m² na mm/h. 0.0 (domyślne) = człon wyłączony.
+
         napraw_podwojne_cieplo: BENCHMARK_CRT (zadanie "śnieg jako
         zakłócenie") - domyślnie False = stare zachowanie, bit-identyczne
         (kanał gołoledzi topi niezależnie od obecności śniegu, możliwe
@@ -512,6 +585,9 @@ class SnowClimPhysicalModel:
             math.radians(latitude_deg),  # P_LATITUDE_RAD
             h_rail_contact,     # P_H_RAIL_CONTACT [kJ/m2/s/°C] - do kalibracji w terenie
             1.0 if napraw_podwojne_cieplo else 0.0,  # P_NAPRAW_PODWOJNE_CIEPLO
+            q_opad_kj_m2_na_m,  # P_Q_OPAD [kJ/m² na m w.e.]
+            1.0 if chmury_zawsze else 0.0,  # P_CHMURY_ZAWSZE
+            1.0 if pada_chmury else 0.0,  # P_PADA_CHMURY
         ], dtype=np.float64)
 
         self._state = np.zeros(STATE_SIZE, dtype=np.float64)
