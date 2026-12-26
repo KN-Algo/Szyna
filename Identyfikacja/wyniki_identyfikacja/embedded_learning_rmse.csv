@@ -1,0 +1,176 @@
+szyna,wariant,doba,rmse_dobowe
+CRT,online,15.04,4.917
+CRT,online,16.04,2.713
+CRT,online,17.04,2.741
+CRT,online,18.04,2.080
+CRT,online,19.04,1.791
+CRT,online,20.04,2.657
+CRT,online,21.04,1.782
+CRT,online,22.04,1.739
+CRT,online,23.04,1.878
+CRT,online,24.04,3.454
+CRT,online,25.04,1.638
+CRT,online,26.04,2.012
+CRT,online,27.04,1.702
+CRT,online,28.04,1.982
+CRT,online,29.04,1.594
+CRT,online,30.04,1.337
+CRT,online,01.05,1.545
+CRT,online,02.05,1.406
+CRT,online,03.05,1.368
+CRT,online,04.05,1.923
+CRT,online,05.05,2.934
+CRT,online,06.05,1.974
+CRT,online (narastające),16.04,3.590
+CRT,online (narastające),17.04,3.275
+CRT,online (narastające),18.04,2.982
+CRT,online (narastające),19.04,2.762
+CRT,online (narastające),20.04,2.743
+CRT,online (narastające),21.04,2.618
+CRT,online (narastające),22.04,2.548
+CRT,online (narastające),23.04,2.476
+CRT,online (narastające),24.04,2.600
+CRT,online (narastające),25.04,2.522
+CRT,online (narastające),26.04,2.481
+CRT,online (narastające),27.04,2.426
+CRT,online (narastające),28.04,2.395
+CRT,online (narastające),29.04,2.348
+CRT,online (narastające),30.04,2.311
+CRT,online (narastające),01.05,2.270
+CRT,online (narastające),02.05,2.228
+CRT,online (narastające),03.05,2.189
+CRT,online (narastające),04.05,2.176
+CRT,online (narastające),05.05,2.220
+CRT,online (narastające),06.05,2.216
+CRT,po 2 dniach,15.04,4.917
+CRT,po 2 dniach,16.04,2.713
+CRT,po 2 dniach,17.04,2.832
+CRT,po 2 dniach,18.04,2.338
+CRT,po 2 dniach,19.04,1.784
+CRT,po 2 dniach,20.04,2.644
+CRT,po 2 dniach,21.04,1.862
+CRT,po 2 dniach,22.04,2.006
+CRT,po 2 dniach,23.04,2.132
+CRT,po 2 dniach,24.04,3.588
+CRT,po 2 dniach,25.04,2.041
+CRT,po 2 dniach,26.04,2.332
+CRT,po 2 dniach,27.04,2.164
+CRT,po 2 dniach,28.04,2.442
+CRT,po 2 dniach,29.04,1.958
+CRT,po 2 dniach,30.04,1.463
+CRT,po 2 dniach,01.05,1.999
+CRT,po 2 dniach,02.05,1.885
+CRT,po 2 dniach,03.05,1.954
+CRT,po 2 dniach,04.05,2.212
+CRT,po 2 dniach,05.05,3.132
+CRT,po 2 dniach,06.05,2.168
+CRT,bez uczenia,15.04,4.988
+CRT,bez uczenia,16.04,3.169
+CRT,bez uczenia,17.04,3.911
+CRT,bez uczenia,18.04,3.632
+CRT,bez uczenia,19.04,2.027
+CRT,bez uczenia,20.04,2.777
+CRT,bez uczenia,21.04,2.775
+CRT,bez uczenia,22.04,3.203
+CRT,bez uczenia,23.04,3.269
+CRT,bez uczenia,24.04,4.345
+CRT,bez uczenia,25.04,3.335
+CRT,bez uczenia,26.04,3.487
+CRT,bez uczenia,27.04,3.533
+CRT,bez uczenia,28.04,3.744
+CRT,bez uczenia,29.04,3.232
+CRT,bez uczenia,30.04,2.467
+CRT,bez uczenia,01.05,3.380
+CRT,bez uczenia,02.05,3.321
+CRT,bez uczenia,03.05,3.423
+CRT,bez uczenia,04.05,3.277
+CRT,bez uczenia,05.05,3.981
+CRT,bez uczenia,06.05,3.083
+HRT,online,15.04,3.653
+HRT,online,16.04,2.005
+HRT,online,17.04,1.881
+HRT,online,18.04,1.669
+HRT,online,19.04,1.510
+HRT,online,20.04,1.618
+HRT,online,21.04,1.137
+HRT,online,22.04,1.809
+HRT,online,23.04,1.511
+HRT,online,24.04,2.306
+HRT,online,25.04,1.002
+HRT,online,26.04,1.411
+HRT,online,27.04,1.621
+HRT,online,28.04,1.300
+HRT,online,29.04,1.506
+HRT,online,30.04,2.016
+HRT,online,01.05,1.605
+HRT,online,02.05,1.691
+HRT,online,03.05,1.478
+HRT,online,04.05,1.413
+HRT,online,05.05,1.835
+HRT,online,06.05,1.782
+HRT,online (narastające),15.04,3.653
+HRT,online (narastające),16.04,2.686
+HRT,online (narastające),17.04,2.399
+HRT,online (narastające),18.04,2.217
+HRT,online (narastające),19.04,2.081
+HRT,online (narastające),20.04,2.005
+HRT,online (narastające),21.04,1.898
+HRT,online (narastające),22.04,1.886
+HRT,online (narastające),23.04,1.846
+HRT,online (narastające),24.04,1.900
+HRT,online (narastające),25.04,1.833
+HRT,online (narastające),26.04,1.801
+HRT,online (narastające),27.04,1.787
+HRT,online (narastające),28.04,1.756
+HRT,online (narastające),29.04,1.740
+HRT,online (narastające),30.04,1.759
+HRT,online (narastające),01.05,1.750
+HRT,online (narastające),02.05,1.746
+HRT,online (narastające),03.05,1.733
+HRT,online (narastające),04.05,1.718
+HRT,online (narastające),05.05,1.724
+HRT,online (narastające),06.05,1.725
+HRT,po 2 dniach,15.04,3.653
+HRT,po 2 dniach,16.04,2.005
+HRT,po 2 dniach,17.04,1.883
+HRT,po 2 dniach,18.04,1.664
+HRT,po 2 dniach,19.04,1.506
+HRT,po 2 dniach,20.04,1.618
+HRT,po 2 dniach,21.04,1.165
+HRT,po 2 dniach,22.04,2.393
+HRT,po 2 dniach,23.04,1.570
+HRT,po 2 dniach,24.04,2.351
+HRT,po 2 dniach,25.04,1.199
+HRT,po 2 dniach,26.04,1.559
+HRT,po 2 dniach,27.04,1.742
+HRT,po 2 dniach,28.04,1.476
+HRT,po 2 dniach,29.04,1.608
+HRT,po 2 dniach,30.04,2.676
+HRT,po 2 dniach,01.05,1.733
+HRT,po 2 dniach,02.05,1.783
+HRT,po 2 dniach,03.05,1.712
+HRT,po 2 dniach,04.05,1.565
+HRT,po 2 dniach,05.05,1.915
+HRT,po 2 dniach,06.05,1.935
+HRT,bez uczenia,15.04,3.486
+HRT,bez uczenia,16.04,2.239
+HRT,bez uczenia,17.04,2.379
+HRT,bez uczenia,18.04,2.135
+HRT,bez uczenia,19.04,1.639
+HRT,bez uczenia,20.04,1.689
+HRT,bez uczenia,21.04,1.608
+HRT,bez uczenia,22.04,2.864
+HRT,bez uczenia,23.04,2.026
+HRT,bez uczenia,24.04,2.684
+HRT,bez uczenia,25.04,1.916
+HRT,bez uczenia,26.04,2.118
+HRT,bez uczenia,27.04,2.267
+HRT,bez uczenia,28.04,2.103
+HRT,bez uczenia,29.04,2.121
+HRT,bez uczenia,30.04,3.095
+HRT,bez uczenia,01.05,2.278
+HRT,bez uczenia,02.05,2.269
+HRT,bez uczenia,03.05,2.375
+HRT,bez uczenia,04.05,2.073
+HRT,bez uczenia,05.05,2.324
+HRT,bez uczenia,06.05,2.417

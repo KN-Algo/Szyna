@@ -71,7 +71,7 @@ except (AttributeError, ValueError):
     pass
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-LOG_PATH = os.path.join(SCRIPT_DIR, "algo (4).log")
+LOG_PATH = os.path.join(SCRIPT_DIR, "algo (4)_korekta_znaku.log")  # 2026-12-03: znak poprawiony (korekta_znaku_logu.py)
 OUTPUT_DIR = os.path.join(os.path.dirname(SCRIPT_DIR), "wyniki_identyfikacja")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 

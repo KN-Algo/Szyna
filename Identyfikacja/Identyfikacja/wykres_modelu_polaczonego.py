@@ -63,7 +63,7 @@ TLO, TLO_OS, SIATKA, TEKST = '#0a0d14', '#0f1520', '#1e2840', '#7a8aaa'
 
 
 def zbuduj_dane():
-    df, okna = im.wczytaj_log(os.path.join(SCRIPT_DIR, 'algo (4).log'))
+    df, okna = im.wczytaj_log(im.LOG_PATH)  # 2026-12-03: log z poprawionym znakiem
     surowe = df.copy()
     siatka = im.resampluj(df[['Timestamp', 'CRT', 'HRT', 'AT']], DT)
     t = siatka['Timestamp'].to_numpy()

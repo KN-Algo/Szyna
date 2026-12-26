@@ -1,0 +1,43 @@
+panel,doba,n,mediana,rmse,max,min
+CRT: |2 h forecast error|,30.04,65,0.518,1.337,3.188,
+CRT: |2 h forecast error|,01.05,96,1.150,1.545,3.483,
+CRT: |2 h forecast error|,02.05,96,0.805,1.406,4.555,
+CRT: |2 h forecast error|,03.05,96,0.914,1.368,3.515,
+CRT: |2 h forecast error|,04.05,96,1.240,1.923,4.835,
+CRT: |2 h forecast error|,05.05,96,1.054,2.934,9.450,
+CRT: |2 h forecast error|,06.05,39,0.560,1.974,5.648,
+HRT: |2 h forecast error|,30.04,96,1.252,2.016,7.110,
+HRT: |2 h forecast error|,01.05,96,0.945,1.605,4.825,
+HRT: |2 h forecast error|,02.05,96,0.721,1.691,5.868,
+HRT: |2 h forecast error|,03.05,96,0.752,1.478,5.184,
+HRT: |2 h forecast error|,04.05,96,0.488,1.413,3.944,
+HRT: |2 h forecast error|,05.05,96,0.619,1.835,5.696,
+HRT: |2 h forecast error|,06.05,40,0.719,1.782,5.002,
+CRT: sun gain b,30.04,96,1.648,,1.660,1.628
+CRT: sun gain b,01.05,96,1.622,,1.630,1.613
+CRT: sun gain b,02.05,96,1.609,,1.644,1.596
+CRT: sun gain b,03.05,96,1.688,,1.742,1.645
+CRT: sun gain b,04.05,96,1.752,,1.772,1.723
+CRT: sun gain b,05.05,96,1.649,,1.721,1.635
+CRT: sun gain b,06.05,39,1.643,,1.648,1.637
+HRT: weather offset a,30.04,96,0.459,,0.587,0.361
+HRT: weather offset a,01.05,96,0.630,,0.694,0.591
+HRT: weather offset a,02.05,96,0.854,,0.867,0.698
+HRT: weather offset a,03.05,96,0.638,,0.829,0.472
+HRT: weather offset a,04.05,96,0.193,,0.461,0.171
+HRT: weather offset a,05.05,96,0.386,,0.427,0.288
+HRT: weather offset a,06.05,40,0.292,,0.319,0.278
+HRT: sun gain b,30.04,96,0.835,,0.853,0.824
+HRT: sun gain b,01.05,96,0.834,,0.851,0.820
+HRT: sun gain b,02.05,96,0.833,,0.846,0.808
+HRT: sun gain b,03.05,96,0.911,,0.958,0.839
+HRT: sun gain b,04.05,96,0.988,,1.009,0.960
+HRT: sun gain b,05.05,96,0.910,,0.966,0.860
+HRT: sun gain b,06.05,40,0.883,,0.890,0.880
+HRT: heating gain K,30.04,96,5.490,,5.735,5.490
+HRT: heating gain K,01.05,96,5.490,,5.490,5.490
+HRT: heating gain K,02.05,96,5.490,,5.490,5.490
+HRT: heating gain K,03.05,96,5.490,,5.490,5.490
+HRT: heating gain K,04.05,96,5.490,,5.490,5.490
+HRT: heating gain K,05.05,96,5.490,,5.490,5.490
+HRT: heating gain K,06.05,40,5.490,,5.490,5.490

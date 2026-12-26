@@ -53,7 +53,10 @@ except (AttributeError, ValueError):
 # 1. KONFIGURACJA
 # ==========================================================================
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-LOG_PATH = os.path.join(SCRIPT_DIR, "algo (4).log")
+# 2026-12-03: log z POPRAWIONYM znakiem (błąd loggera przy spadku przez 0 °C, patrz korekta_znaku_logu.py,
+# kopia tworzona przez zapisz_log_z_korekta_znaku.py). Surowy log: LOG_PATH_SUROWY.
+LOG_PATH_SUROWY = os.path.join(SCRIPT_DIR, "algo (4).log")
+LOG_PATH = os.path.join(SCRIPT_DIR, "algo (4)_korekta_znaku.log")
 # Wiatr/nasłonecznienie dla DOKŁADNEJ lokalizacji szyny (Wrocław Popowice,
 # 51.121933, 17.005006) - urządzenie ich nie mierzy, więc pobrane OSOBNYM
 # skryptem (pobierz_pogode_wroclaw_popowice.py, Open-Meteo, siatka 15-min) do
