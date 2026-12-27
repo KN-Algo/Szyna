@@ -35,7 +35,7 @@ STEP_MINUTES = 15             # Czas trwania pojedynczego kroku prognozy (w minu
 STEP_SECONDS = STEP_MINUTES * 60  # Szerokość okna resamplingu [s], do szybkiej ścieżki numba.
 NANOS_PER_BIN = STEP_SECONDS * 1_000_000_000  # Szerokość binu w nanosekundach (Timestamp.value).
 HORIZON_STEPS = 8             # Liczba próbek w horyzoncie prognozy (8 próbek * 15 min = 2 godziny).
-MAX_ROLLING_HISTORY = 36      # Maksymalna liczba punktów historii brana pod uwagę przez model.
+MAX_ROLLING_HISTORY = 8       # Maksymalna liczba punktów historii brana pod uwagę przez model.
 
 TEMP_FORECAST_REFRESH_S = 300            # Odśwież prognozę Kalmana nie częściej niż raz na tyle sekund (5 min - obiekt ma stałe czasowe rzędu 20-40 min, więc częstsze odświeżanie nic nie daje, a przy wywoływaniu co sekundę koszt O(historia) na krok byłby zabójczy).
 
@@ -186,7 +186,7 @@ class KontrolerBazowy:
         # próbki w BIEŻĄCYM (jeszcze niezamkniętym) binie 15-minutowym
         # (`_cur_sum_at/_cur_sum_crt/_cur_count`), a gdy napłynie próbka z NOWEGO
         # bin_id, zamyka poprzedni bin (dzieli sumę przez licznik) i dopisuje jego
-        # średnią do `deque(maxlen=MAX_ROLLING_HISTORY)` - stały rozmiar O(36)
+        # średnią do `deque(maxlen=MAX_ROLLING_HISTORY)` - stały rozmiar O(MAX_ROLLING_HISTORY)
         # NIEZALEŻNIE od długości symulacji, bo `_kalman_forecast_series` i tak
         # nigdy nie używa więcej niż ostatnie MAX_ROLLING_HISTORY uśrednionych
         # binów (patrz `resampled = full_means[-MAX_ROLLING_HISTORY:]` w
@@ -196,8 +196,8 @@ class KontrolerBazowy:
         # bit-identyczna energia risk_function_pid przed/po, patrz AGENTS.md) -
         # bo bin_id w tym symulatorze są zawsze ściśle kolejne (brak
         # rzeczywistych "dziur" w próbkowaniu), więc interpolacja luk (np.interp
-        # niżej) jest no-opem w praktyce, a "ostatnie 36 binów" ze skróconego
-        # bufora to dokładnie te same biny, co "ostatnie 36 binów" wyliczone ze
+        # niżej) jest no-opem w praktyce, a "ostatnie MAX_ROLLING_HISTORY binów"
+        # ze skróconego bufora to dokładnie te same biny, co z pełnej historii
         # WSZYSTKICH binów od początku symulacji. ---
         self._roll_bin_ids = deque(maxlen=MAX_ROLLING_HISTORY)
         self._roll_means_at = deque(maxlen=MAX_ROLLING_HISTORY)

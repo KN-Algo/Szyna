@@ -36,7 +36,7 @@ STEP_MINUTES = 15             # Czas trwania pojedynczego kroku prognozy (w minu
 STEP_SECONDS = STEP_MINUTES * 60  # Szerokość okna resamplingu [s], do szybkiej ścieżki numba.
 NANOS_PER_BIN = STEP_SECONDS * 1_000_000_000  # Szerokość binu w nanosekundach (Timestamp.value).
 HORIZON_STEPS = 8             # Liczba próbek w horyzoncie prognozy (8 próbek * 15 min = 2 godziny).
-MAX_ROLLING_HISTORY = 36      # Maksymalna liczba punktów historii brana pod uwagę przez model.
+MAX_ROLLING_HISTORY = 8       # Maksymalna liczba punktów historii brana pod uwagę przez model.
 # TREND TŁUMIONY w prognozie POWIETRZA (opcja, DOMYŚLNIE WYŁĄCZONA): AT[k+j] = poziom + trend·(φ + ... + φ^j).
 # Na prawdziwym logu φ = 0,85 dawało RMSE AT 2 h 4,75 -> 3,99 °C, ale w symulacji sezonowej (3 lokalizacje) zmiana
 # kary/energii <= 1,7 % -> 2026-12-22 użytkownik zdecydował: NIE dodajemy (domyślnie φ = 1 = trend liniowy, jak dawniej).
@@ -242,7 +242,7 @@ class KontrolerBazowy:
         # próbki w BIEŻĄCYM (jeszcze niezamkniętym) binie 15-minutowym
         # (`_cur_sum_at/_cur_sum_crt/_cur_count`), a gdy napłynie próbka z NOWEGO
         # bin_id, zamyka poprzedni bin (dzieli sumę przez licznik) i dopisuje jego
-        # średnią do `deque(maxlen=MAX_ROLLING_HISTORY)` - stały rozmiar O(36)
+        # średnią do `deque(maxlen=MAX_ROLLING_HISTORY)` - stały rozmiar O(MAX_ROLLING_HISTORY)
         # NIEZALEŻNIE od długości symulacji, bo `_kalman_forecast_series` i tak
         # nigdy nie używa więcej niż ostatnie MAX_ROLLING_HISTORY uśrednionych
         # binów (patrz `resampled = full_means[-MAX_ROLLING_HISTORY:]` w
@@ -252,8 +252,8 @@ class KontrolerBazowy:
         # bit-identyczna energia risk_function_pid przed/po, patrz AGENTS.md) -
         # bo bin_id w tym symulatorze są zawsze ściśle kolejne (brak
         # rzeczywistych "dziur" w próbkowaniu), więc interpolacja luk (np.interp
-        # niżej) jest no-opem w praktyce, a "ostatnie 36 binów" ze skróconego
-        # bufora to dokładnie te same biny, co "ostatnie 36 binów" wyliczone ze
+        # niżej) jest no-opem w praktyce, a "ostatnie MAX_ROLLING_HISTORY binów"
+        # ze skróconego bufora to dokładnie te same biny, co z pełnej historii
         # WSZYSTKICH binów od początku symulacji. ---
         self._roll_bin_ids = deque(maxlen=MAX_ROLLING_HISTORY)
         self._roll_means_at = deque(maxlen=MAX_ROLLING_HISTORY)
@@ -410,7 +410,7 @@ class KontrolerBazowy:
                 self._korekta_at.nowy_bin(self._roll_means_at[-1])
                 t_bin = pd.Timestamp(self._cur_bin_id * NANOS_PER_BIN)
                 self._korekta_at.prognoza(t_bin.hour + t_bin.minute / 60.0, zapamietaj=True)
-                self._dodaj_flopy(400)  # Kalman 36 binów + 8 aktualizacji RLS 2x2
+                self._dodaj_flopy(400)  # Kalman do 8 binów + 8 aktualizacji RLS 2x2
             self._cur_bin_id = bin_id
             self._cur_sum_at = 0.0
             self._cur_sum_crt = 0.0

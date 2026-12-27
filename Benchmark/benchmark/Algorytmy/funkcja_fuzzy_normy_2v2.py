@@ -22,14 +22,8 @@ class KontrolerFuzzyNormy2v2(KontrolerNormyCiaglaBazowy):
         at_temp = float(row_data['AT_temp_powietrza'])
         target_temperature, need_heat, reason = self._evaluate_norm_setpoint(row_data)
 
-        if hrt_temp < -10.0:
-            power_percent = 100.0
-        elif hrt_temp >= 6.0:
+        if not need_heat:
             power_percent = 0.0
-        elif hrt_temp >= 3.0 and at_temp < 0.0:
-            power_percent = 0.0
-        elif at_temp <= -15.0 and hrt_temp < 10.0:
-            power_percent = 100.0
         else:
             jest_snieg = snow > 0.0
             jest_deszcz = precip > 0.2

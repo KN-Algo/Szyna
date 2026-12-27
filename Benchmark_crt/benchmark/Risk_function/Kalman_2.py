@@ -10,7 +10,7 @@ PROCESS_VARIANCE = 0.05       # Szum procesu: jak bardzo temperatura może sama 
 MEASUREMENT_VARIANCE = 0.25   # Szum pomiaru: jak bardzo odczyt może być niedokładny.
 STEP_MINUTES = 15             # Czas trwania pojedynczego kroku prognozy (w minutach).
 HORIZON_STEPS = 8             # Liczba próbek w horyzoncie prognozy (8 próbek * 15 min = 2 godziny).
-MAX_ROLLING_HISTORY = 36      # Maksymalna liczba punktów historii brana pod uwagę przez model.
+MAX_ROLLING_HISTORY = 8       # Maksymalna liczba punktów historii brana pod uwagę przez model.
 
 # Ścieżka do pliku konfigurowana globalnie na górze pliku
 FILE_PATH = os.path.normpath(
@@ -158,7 +158,7 @@ def run_kalman_forecast(file_path):
     forecaster = KalmanTemperatureForecaster()  # Tworzymy obiekt prognozujący.
     horizon_steps = HORIZON_STEPS  # Liczba kroków prognozy (8 próbek).
     step_minutes = STEP_MINUTES  # Krok prognozy (15 minut).
-    rolling_history_points = min(MAX_ROLLING_HISTORY, len(train_df))  # Ograniczamy pamięć do kilku godzin, żeby model nie był zbyt „ciężki”.
+    rolling_history_points = min(MAX_ROLLING_HISTORY, len(train_df))  # Ograniczamy historię do 8 punktów.
     rolling_forecasts = []  # Lista do składania prognoz z kolejnych godzin.
 
     if len(future_df) < 1:  # Jeśli po pierwszej godzinie nie ma żadnych danych, nie ma czego pokazywać.

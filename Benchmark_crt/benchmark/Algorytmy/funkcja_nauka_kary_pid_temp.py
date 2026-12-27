@@ -18,7 +18,7 @@ PID_KD_PERCENT = 0.0
 
 PROGNOZA_BLISKI_TERMIN_KROKOW = 2       # 2 x 15 min = 30 min - jak RISK_NEAR_TERM_STEPS w funkcja_ryzyka_wspolne.py.
 PROGNOZA_BONUS_WYPRZEDZAJACY_C = 1.0    # Przejściowy bonus do celu, gdy prognoza pokazuje rychły suchy mróz.
-PROGNOZA_GLEBOKI_MROZ_C = -12.0         # Jak RISK_FORECAST_COLD_TRIGGER_C - poniżej tego w prognozie: dodatkowa kara.
+PROGNOZA_GLEBOKI_MROZ_C = -10.0         # Jak RISK_FORECAST_COLD_TRIGGER_C - poniżej tego w prognozie: dodatkowa kara.
 
 
 class KontrolerNaukaKaryPIDTemp(KontrolerNaukaKaryBazowy):

@@ -29,14 +29,9 @@ class KontrolerFuzzyRyzyko2v2(KontrolerRyzykaBazowy):
         target_temperature, need_heat, reason, forecast_min_c, warmup_soon = \
             self._evaluate_risk_setpoint(row_data)
 
-        if hrt_temp < -10.0:
-            power_percent = 100.0
-        elif hrt_temp >= 6.0:
+
+        if not need_heat:
             power_percent = 0.0
-        elif hrt_temp >= 3.0 and at_temp < 0.0:
-            power_percent = 0.0
-        elif at_temp <= -15.0 and hrt_temp < 10.0:
-            power_percent = 100.0
         else:
             jest_snieg = snow > 0.0
             jest_deszcz = precip > 0.2

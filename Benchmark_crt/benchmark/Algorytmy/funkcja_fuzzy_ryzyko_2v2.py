@@ -22,15 +22,16 @@ class KontrolerFuzzyRyzyko2v2(KontrolerRyzykaBazowy):
         if self._autotest_startowy(row_data):
             return self._ostatnia_moc_autotestu, {'faza': 'autotest', 'autotest_wynik': self.autotest_result}
 
-        hrt_temp = float(row_data['CRT_temp_niegrzana'])
+        hrt_temp = float(row_data['HRT_temp_grzana'])
         precip = float(row_data['PRECIP_opad'])
         snow = float(row_data['SNOW_snieg'])
         at_temp = float(row_data['AT_temp_powietrza'])
         target_temperature, need_heat, reason, forecast_min_c, warmup_soon = \
             self._evaluate_risk_setpoint(row_data)
 
-        if hrt_temp < -10.0:
-            power_percent = 100.0
+
+        if not need_heat:
+            power_percent = 0.0
         else:
             jest_snieg = snow > 0.0
             jest_deszcz = precip > 0.2

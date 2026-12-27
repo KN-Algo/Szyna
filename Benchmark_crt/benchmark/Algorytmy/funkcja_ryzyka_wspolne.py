@@ -66,7 +66,7 @@ RISK_FREEZING_RAIN_TARGET_C = 3.0        # BENCHMARK_CRT: z normy LET-1, Tabela 
 RISK_HRT_ABSOLUTE_FLOOR_C = -10.0        # Bezwzględny dolny limit temperatury szyny ogrzewanej - NIEZMIENIONY (limit bezpieczeństwa, nie z tabeli opadowej).
 RISK_HRT_FLOOR_TRIGGER_C = -8.0          # Próg (z zapasem 2°C) uruchamiający ochronę przed spadkiem do floora - NIEZMIENIONY.
 RISK_HRT_FLOOR_TARGET_C = -5.0           # Cel grzania w trybie ochrony przed floorem - NIEZMIENIONY (zapas bezpieczeństwa, nie z tabeli opadowej).
-RISK_FORECAST_COLD_TRIGGER_C = -12.0     # Gdy prognoza AT (Kalman) pokazuje taki chłód w horyzoncie - grzejemy wyprzedzająco - NIEZMIENIONY.
+RISK_FORECAST_COLD_TRIGGER_C = -10.0     # Gdy prognoza temperatury szyny osiąga dolny limit, grzejemy wyprzedzająco.
 RISK_NEAR_TERM_STEPS = 2                 # Ile najbliższych próbek prognozy (2 x 15 min = 30 min) liczymy jako "wkrótce".
 
 # BENCHMARK_CRT (2026-09-28, na życzenie użytkownika - "mocniejsze i z

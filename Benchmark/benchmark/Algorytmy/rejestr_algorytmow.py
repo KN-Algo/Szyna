@@ -68,7 +68,7 @@
 #                    rozmiaru), a te z prognozą Kalmana (_forecast_attribute)
 #                    mają dodatkowo skok co TEMP_FORECAST_REFRESH_S=300 kroków,
 #                    gdy przelicza się prognozę - ale TERAZ na co najwyżej
-#                    MAX_ROLLING_HISTORY=36 uśrednionych binach (nie na całej
+#                    MAX_ROLLING_HISTORY=8 uśrednionych binach (nie na całej
 #                    zebranej historii jak poprzednio) - a te z cyfrowym
 #                    bliźniakiem (_prognoza_zanikania_ciepla) dodatkowy skok co
 #                    300 kroków o rozmiarze HORIZON_STEPS*STEP_SECONDS=7200
@@ -94,7 +94,7 @@
 #   'zlozonosc_pamieciowa'   - notacja O() pamięci stanu instancji kontrolera
 #                    względem liczby dotychczasowych kroków symulacji. Od
 #                    2026-09-02: kontrolery dziedziczące KontrolerBazowy mają
-#                    O(1) (STAŁY bufor kroczący MAX_ROLLING_HISTORY=36 binów,
+#                    O(1) (STAŁY bufor kroczący MAX_ROLLING_HISTORY=8 binów,
 #                    NIE rosnący z długością symulacji) - poprzednio
 #                    O(min(krok, 86400)) surowej historii odczytów. Patrz
 #                    notatki/algorytmy/*.md i AGENTS.md po uzasadnienie.

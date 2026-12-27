@@ -195,7 +195,7 @@ def rysunek_kontroler():
           ['CRT (prawdziwe, z wkładem grzania), HRT, AT, wilgotność, opad, intensywność śniegu, punkt rosy, wiatr'])
 
     kafle = [
-        ('K1  Pamięć czujników', ['średnie w binach 15 min', 'bufor 36 binów (9 h)'], None, False),
+        ('K1  Pamięć czujników', ['średnie w binach 15 min', 'bufor 8 binów (2 h)'], None, False),
         ('K2  Prognoza AT', ['Kalman: poziom + trend', '2 h = 8 kroków x 15 min'], None, False),
         ('K3  Prognoza CRT', ['Kalman fizyczny (G_W)', 'Q = R = 0,01', 'RMSE ok. 1,8 °C'], CRT, False),
         ('K4  Autotest', ['skok mocy 0 -> 100%', 'dopasowanie SOPDT', 'K, T1, T2, L (start)'], HRT, False),
